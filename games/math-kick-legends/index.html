@@ -213,7 +213,7 @@
     </div>
   </div>
   <p class="small muted" style="line-height:1.6;">
-    <b style="color:var(--gold);">How to shoot:</b> Press and drag from near the ball — pull <b>up</b> toward the goal to shoot, or drag toward a teammate to <b>cross</b> it in for a header. Drag out to one side then back the other way to add <b>curve</b> (it bends the ball). The gold circle shows your accuracy spread. Higher accuracy = tighter shots. Curve stats make the swerve stronger!
+    <b style="color:var(--gold);">How to shoot:</b> Press and drag from near the ball — pull <b>up</b> toward the goal to shoot, or drag toward a teammate to <b>cross</b> it in for a header. Drag out to one side then back the other way to add <b>curve</b> — the white dashed line shows exactly how the ball will bend. The gold circle shows your accuracy spread. Higher accuracy = tighter shots, and players with better Curve stats send it round the wall! Watch the golden trail to see the ball swoop.
   </p>
 </section>
 
@@ -426,6 +426,8 @@ const sfx={
   buzz(){tone(160,'square',0.2,0.2,110);},
   goal(){noiseBurst(2.2,0.35,1100);setTimeout(()=>tone(880,'triangle',0.15,0.3),0);setTimeout(()=>tone(1100,'triangle',0.2,0.3),150);},
   ooh(){noiseBurst(1.1,0.3,500);},
+  header(){tone(72,'triangle',0.14,0.65,42);noiseBurst(0.2,0.16,450);},
+  hit(){noiseBurst(0.14,0.34,820);tone(150,'square',0.09,0.24,85);},
   whistle(){tone(2300,'sine',0.18,0.25,2500);setTimeout(()=>tone(2300,'sine',0.18,0.25,2500),240);}
 };
 
@@ -538,11 +540,33 @@ function drawPerson(c,x,footY,scale,look,opts){
   ctx.save();
   ctx.translate(x,footY); ctx.scale(scale,scale);
 
-  // ground shadow
+  // ground shadow stays planted while the player idles/bounces
   if(!opts.noShadow){
-    ctx.save(); ctx.globalAlpha=.28;
-    ctx.beginPath(); ctx.ellipse(0,4,26,6,0,0,6.28); ctx.fillStyle='#000'; ctx.fill();
+    ctx.save(); ctx.globalAlpha=opts.field?0.34:0.28;
+    ctx.beginPath(); ctx.ellipse(0,4,26,opts.field?7:6,0,0,6.28); ctx.fillStyle='#000'; ctx.fill();
     ctx.restore();
+  }
+
+  // on the pitch, a gentle idle bounce + a halo so players pop off the grass
+  const FIELD=(!!opts.field);
+  if(FIELD){
+    const tNow=(K.kick&&K.kick.time)||0;
+    const bob=Math.sin(tNow*2.3+x*0.05)*(opts.hl?2.6:1.5);
+    ctx.translate(0,-bob);
+    // soft rim glow: dark players get a light halo, light kits get a dark one
+    const hcol=luminance(c1)>150?'10,20,40':'255,255,255';
+    const halo=ctx.createRadialGradient(0,-58,6,0,-58,80);
+    const a0=opts.hl?0.8:0.45;
+    halo.addColorStop(0,`rgba(${hcol},${(a0).toFixed(2)})`);
+    halo.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.save(); ctx.fillStyle=halo; ctx.filter=opts.hl?'blur(2px)':'none';
+    ctx.fillRect(-86,-148,172,160); ctx.restore();
+    // highlight ring under the key actor's feet
+    if(opts.hl){
+      const pulse=0.5+0.25*Math.sin(tNow*4);
+      ctx.strokeStyle='rgba(255,210,63,'+pulse.toFixed(2)+')'; ctx.lineWidth=2.5;
+      ctx.beginPath(); ctx.arc(0,2,22+Math.sin(tNow*4)*3,0,6.28); ctx.stroke();
+    }
   }
 
   // ---- legs, socks, boots ----
@@ -554,6 +578,8 @@ function drawPerson(c,x,footY,scale,look,opts){
     ctx.moveTo(lx-5,-32); ctx.lineTo(lx-4.5,-13); ctx.lineTo(lx-3.5,-2);
     ctx.lineTo(lx+3.5,-2); ctx.lineTo(lx+4.5,-13); ctx.lineTo(lx+5,-32);
     ctx.closePath(); ctx.fill(); ctx.strokeStyle=POUT; ctx.lineWidth=1; ctx.stroke();
+    // subtle thigh highlight adds shape
+    ctx.fillStyle='rgba(255,255,255,.16)'; ctx.fillRect(lx-4,-29,2,10);
     // socks
     ctx.fillStyle=sockC; ctx.fillRect(lx-4.4,-26,8.8,19);
     ctx.strokeStyle=POUT; ctx.lineWidth=1; ctx.strokeRect(lx-4.4,-26,8.8,19);
@@ -577,7 +603,10 @@ function drawPerson(c,x,footY,scale,look,opts){
   ctx.lineTo(5,-22); ctx.lineTo(0,-19); ctx.lineTo(-5,-22); ctx.lineTo(-16,-20);
   ctx.closePath(); ctx.fill();
   ctx.strokeStyle=POUT; ctx.lineWidth=1.2; ctx.stroke();
+  // waistband + side panels for a crisper, more "shaped" look
+  ctx.fillStyle='rgba(255,255,255,.24)'; ctx.fillRect(-16,-34,32,2.6);
   ctx.fillStyle='rgba(255,255,255,.22)'; ctx.fillRect(-16,-36,3,14); ctx.fillRect(13,-36,3,14);
+  ctx.strokeStyle=POUT; ctx.lineWidth=1; ctx.strokeRect(-16,-34,32,2.6);
 
   // ---- arms (+sleeves) + hands/gloves ----
   const sleeveC=(pat==='sleeves')?c2:c1;
@@ -661,6 +690,8 @@ function drawFaceFront(look){
     ctx.strokeStyle=look.hairC; ctx.lineWidth=1.3; ctx.lineCap='round';
     ctx.beginPath(); ctx.moveTo(sgn*6.5,-109.5); ctx.quadraticCurveTo(sgn*4.5,-111,sgn*2.4,-109.8); ctx.stroke();
   }
+  // soft forehead shine (adds a polished 3-D feel to the face)
+  ctx.fillStyle='rgba(255,255,255,.18)'; ctx.beginPath(); ctx.ellipse(0,-110.5,4,2,0,0,6.28); ctx.fill();
   // nose shade
   ctx.strokeStyle='rgba(120,70,40,.35)'; ctx.lineWidth=1.1;
   ctx.beginPath(); ctx.moveTo(0,-101); ctx.quadraticCurveTo(1,-98,0,-96.5); ctx.stroke();
@@ -1241,7 +1272,7 @@ const K={
   canvas:$('kickCanvas'), ctx:$('kickCanvas').getContext('2d'),
   cam:{s:1,ox:0,oy:0}, camTarget:{s:1,ox:0,oy:0}, last:0,
   round:null, roundKit:null, roundNo:0, kick:null, particles:[],
-  running:false
+  shake:0, running:false
 };
 function shuffle(a){ const r=a.slice(); for(let i=r.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]];} return r; }
 function playerCurve(){ const p=playerById(state.sel); return p?p[5]:1; }
@@ -1408,13 +1439,18 @@ function curveFromPath(){
   const k=K.kick,path=k.aim.path,ball=k.ball;
   const e=path[path.length-1];
   const dx=e.x-ball.x,dy=e.y-ball.y,L=Math.hypot(dx,dy)||1;
-  const chord={x:dx/L,y:dy/L}, perp={x:-chord.y,y:chord.x};
+  const chord={x:dx/L,y:dy/L}; // unit vector toward the target
   let dev=0;
-  for(const q of path){ const qx=q.x-ball.x,qy=q.y-ball.y;
-    const d=cross(chord.x,chord.y,qx,qy)/L;
-    if(Math.abs(d)>Math.abs(dev))dev=d; }
+  // signed max sideways "curl" from how you drag the pointer.
+  // chord is already unit length, so this cross product is in pixels.
+  for(const q of path){
+    const d=cross(chord.x,chord.y,q.x-ball.x,q.y-ball.y);
+    if(Math.abs(d)>Math.abs(dev))dev=d;
+  }
   const err=(100-state.acc)/100;
-  return clamp(dev*2*playerCurve(),-320,320)+gs()*err*70;
+  // Magnified "banana" bend: the sign sets which way it curls, and the
+  // kicker's Curve stat (plus your accuracy) decides how hard it swerves.
+  return clamp(dev*3.6*playerCurve(),-560,560)+gs()*err*46;
 }
 function startShot(){
   const k=K.kick,b=k.ball;
@@ -1433,7 +1469,7 @@ function startShot(){
   const perp=perpVec(P0,P2);
   const P1={x:(P0.x+P2.x)/2+perp.x*off, y:(P0.y+P2.y)/2+perp.y*off};
   k.mode='shot';
-  k.flight={P0,P1,P2,T,t:0,h0:0,Hh,L,target:{x:tx,y:ty},header:false,runup:0.22,prevG:{x:b.x,y:b.y}};
+  k.flight={P0,P1,P2,T,t:0,h0:0,Hh,L,target:{x:tx,y:ty},header:false,runup:0.22,prevG:{x:b.x,y:b.y},off:off};
   k.phase='runup';
 }
 function startCross(){
@@ -1453,7 +1489,7 @@ function startCross(){
   const perp=perpVec(b,{x:tx,y:ty});
   const P1={x:(b.x+tx)/2+perp.x*off, y:(b.y+ty)/2+perp.y*off};
   k.mode='cross';
-  k.flight={P0:{x:b.x,y:b.y},P1,P2:{x:tx,y:ty},T:1.25/playerPower(),t:0,h0:0,Hh:86,L:165,target:{x:tx,y:ty},header:false,runup:0.22,prevG:{x:b.x,y:b.y}};
+  k.flight={P0:{x:b.x,y:b.y},P1,P2:{x:tx,y:ty},T:1.25/playerPower(),t:0,h0:0,Hh:86,L:165,target:{x:tx,y:ty},header:false,runup:0.22,prevG:{x:b.x,y:b.y},off:off};
   k.crossTarget={x:tx,y:ty};
   k.phase='runup';
 }
@@ -1476,6 +1512,7 @@ function updateKick(dt){
   K.cam.s=lerp(K.cam.s,ct.s,dt*4);
   K.cam.ox=lerp(K.cam.ox,ct.ox,dt*4);
   K.cam.oy=lerp(K.cam.oy,ct.oy,dt*4);
+  if(K.shake>0)K.shake=Math.max(0,K.shake-dt*3);
   if(k.msgT>0){ k.msgT-=dt; if(k.msgT<=0)k.msg=null; }
   updateParticles(dt);
   k.time+=dt;
@@ -1506,10 +1543,17 @@ function doKick(){
 }
 function updateFlight(dt){
   const k=K.kick,f=k.flight;
-  if(k.headerJump){ k.headerJump.t+=dt/0.5; }
+  if(k.headerJump){ k.headerJump.t+=dt/0.45; k.headerJump.jump=Math.sin(Math.PI*Math.min(k.headerJump.t,1))*30; }
   f.t+=dt/f.T;
   const t=Math.min(f.t,1);
-  const g=bezier(f.P0,f.P1,f.P2,t);
+  let g=bezier(f.P0,f.P1,f.P2,t);
+  // progressive "banana" bend: the ball swings wide late in flight, then
+  // curls back in toward the goal. Uses the SAME curve input as the aim preview.
+  if(f.off && Math.hypot(f.P1.x-(f.P0.x+f.P2.x)/2, f.P1.y-(f.P0.y+f.P2.y)/2)>6){
+    const perp=perpVec(f.P0,f.P2);
+    const wiggle=Math.sin(Math.PI*Math.pow(t,0.7));
+    g.x+=perp.x*f.off*0.12*wiggle; g.y+=perp.y*f.off*0.12*wiggle;
+  }
   const h=f.h0*(1-t)+f.Hh*t+f.L*Math.sin(Math.PI*t);
   k.ballGround={x:g.x,y:g.y};
   k.ballHeight=h;
@@ -1549,6 +1593,17 @@ function moveBoxPlayers(dt){
 }
 function spawnGrass(x,y){
   for(let i=0;i<14;i++)K.particles.push({x,y,vx:(Math.random()-.5)*60,vy:-rand(30,90),g:260,life:rand(.3,.6),t:0,type:'grass',r:rand(1.5,3)});
+}
+function addShake(m){ K.shake=Math.min(0.9,K.shake+(m||0.2)); }
+function spawnImpact(x,y,big){
+  const cols=['#ffd23f','#fff','#ffe07a',big?'#ff5a5f':'#ffd9a0'];
+  const n=big?22:10;
+  for(let i=0;i<n;i++){
+    const a=Math.random()*6.28, sp=rand(big?70:30,big?260:150);
+    K.particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-(big?60:20),g:170,life:rand(.25,.5),t:0,type:'impact',c:pick(cols),r:rand(2, big?4:3)});
+  }
+  // tiny expanding ring
+  K.particles.push({x,y,vx:0,vy:0,g:0,life:0.35,t:0,type:'ring',r:big?10:6});
 }
 function updateParticles(dt){
   for(const p of K.particles){ p.t+=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=p.g*dt; }
@@ -1614,6 +1669,12 @@ function finishShot(){
   k.result={type:isGoal?'goal':'miss', label};
   showMsg(label,isGoal,1.9);
   if(isGoal){ goalEffect(tx,ty); }
+  else if(label.indexOf('Saved')>=0||label.indexOf('claims')>=0){
+    sfx.hit(); addShake(0.28); spawnImpact(tx,ty,true); k.ballFade=false;
+  }
+  else if(label.indexOf('post')>=0||label.indexOf('crossbar')>=0){
+    sfx.hit(); addShake(0.22); spawnImpact(tx,ty,false); k.ballFade=true;
+  }
   else { k.ballFade=true; sfx.ooh(); }
   finishResultBall(tx,ty,isGoal);
 }
@@ -1622,8 +1683,14 @@ function blockByWall(){
   k.phase='result';
   k.result={type:'miss',label:'Blocked by the wall!'};
   showMsg('Blocked by the wall!',false,1.9);
-  sfx.ooh(); k.ballFade=true;
-  k.ballGround={x:k.ballGround.x-k.wallDir.x*40, y:k.ballGround.y-k.wallDir.y*40};
+  const g=k.ballGround;
+  sfx.hit(); addShake(0.3); spawnImpact(g.x,g.y-8,true);
+  // the nearest defender flinches back off the ball
+  let nd=null,ndd=1e9;
+  k.wall.forEach(d=>{ const d0=dist(g.x,g.y,d.x,d.y); if(d0<ndd){ndd=d0;nd=d;} });
+  if(nd){ nd.flinchStart=k.time; nd.flinchDir=(nd.x<g.x?-1:1); }
+  k.ballFade=true;
+  k.ballGround={x:g.x-k.wallDir.x*40, y:g.y-k.wallDir.y*40};
   k.ballHeight=4;
   registerShot();
 }
@@ -1657,7 +1724,7 @@ function resolveCross(){
   const k=K.kick;
   const tx=k.flight.target.x, ty=k.flight.target.y;
   const keep=k.keeper;
-  if(ty<272 && Math.abs(tx-keep.x)<65){ showMsg('Keeper claims it!',false,1.9); crossEndMiss('Keeper claims it!'); return; }
+  if(ty<272 && Math.abs(tx-keep.x)<65){ sfx.hit(); addShake(0.25); spawnImpact(tx,ty,true); showMsg('Keeper claims it!',false,1.9); crossEndMiss('Keeper claims it!'); return; }
   let at=null,ad=1e9;
   for(const a of k.boxPlayers){ const d=dist(tx,ty,a.x,a.y); if(d<ad){ad=d;at=a;} }
   const dm=at?dist(tx,ty,at.marker.x,at.marker.y):999;
@@ -1677,17 +1744,21 @@ function startHeader(at){
   const landing=k.flight.target;
   k.headerJump={x:at.x,y:at.y,t:0};
   showMsg('Header!',true,0.7);
+  sfx.header();
+  // The ball is headed on from the attacker's head height, with a visible impact.
+  const head={x:at.x, y:at.y-30};
+  spawnImpact(head.x, head.y, true);
   const keep=k.keeper;
   keep.diving=false; keep.kAnim=null; keep.x=keep.startX; keep.noise=gs()*16; keep.guessWrong=false; keep.predict=null; keep.reacted=false;
   const dir=keep.x<480?1:-1;
   let tx=dir>0?rand(500,646):rand(314,460);
   tx+=gs()*((100-state.acc)/100)*60; tx=clamp(tx,294,666);
   let ty=rand(120,226)+gs()*((100-state.acc)/100)*30; ty=clamp(ty,104,230);
-  const T=dist(landing.x,landing.y,tx,ty)/430+0.3;
-  const perp=perpVec(landing,{x:tx,y:ty});
+  const T=dist(head.x,head.y,tx,ty)/430+0.3;
+  const perp=perpVec(head,{x:tx,y:ty});
   const off=gs()*10;
   k.mode='header';
-  k.flight={P0:{x:landing.x,y:landing.y},P1:{x:(landing.x+tx)/2+perp.x*off,y:(landing.y+ty)/2+perp.y*off},P2:{x:tx,y:ty},T,t:0,h0:86,Hh:230-ty,L:8,target:{x:tx,y:ty},header:true,runup:0,prevG:{x:landing.x,y:landing.y}};
+  k.flight={P0:{x:head.x,y:head.y},P1:{x:(head.x+tx)/2+perp.x*off,y:(head.y+ty)/2+perp.y*off},P2:{x:tx,y:ty},T,t:0,h0:30,Hh:230-ty,L:8,target:{x:tx,y:ty},header:true,runup:0,prevG:{x:head.x,y:head.y},off:0};
   k.phase='fly';
 }
 function nextKick(){
@@ -1724,6 +1795,9 @@ function renderKick(){
   c.setTransform(1,0,0,1,0,0);
   c.clearRect(0,0,960,600);
   c.setTransform(K.cam.s,0,0,K.cam.s,K.cam.ox,K.cam.oy);
+  if(K.shake>0){ // adrenaline shake on impacts
+    c.translate((Math.random()-.5)*K.shake*22,(Math.random()-.5)*K.shake*16);
+  }
   if(STADIUM)c.drawImage(STADIUM,-120,0);
   // crowd flash
   if(Math.random()<0.35){ c.fillStyle='rgba(255,255,255,'+rand(.02,.06).toFixed(3)+')'; c.fillRect(-120,0,1200,180); }
@@ -1762,37 +1836,45 @@ function drawPosts(){
   c.strokeRect(296,110,8,120); c.strokeRect(656,110,8,120); c.strokeRect(296,106,368,8);
 }
 function drawDefender(d){
-  const c=K.ctx;
-  const sc=ps(d.y);
+  const c=K.ctx,k=K.kick;
+  const sc=ps(d.y)*1.08;
   // shadow
   c.save(); c.globalAlpha=.25; c.beginPath(); c.ellipse(d.x,d.y,14*sc,4*sc,0,0,6.28); c.fillStyle='#000'; c.fill(); c.restore();
   const jump=d.jump||0;
   const hy=d.y-jump*kk(d.y);
-  drawPerson(c,d.x,hy,sc,d.look,{num:d.num});
+  // flinch reaction when blocking a shot
+  let fx=0;
+  if(d.flinchStart!==undefined){
+    const ft=k.time-d.flinchStart;
+    if(ft>=0&&ft<0.4) fx=Math.sin((ft/0.4)*Math.PI)*(d.flinchDir||1)*3.2;
+  }
+  drawPerson(c,d.x+fx,hy,sc,d.look,{num:d.num,field:true});
 }
 function drawMate(m){
-  const sc=ps(m.y);
+  const sc=ps(m.y)*1.08;
   const look=m.look;
-  drawPerson(K.ctx,m.x,m.y,sc,look,{back:true,name:look.name,num:look.num});
+  drawPerson(K.ctx,m.x,m.y,sc,look,{back:true,name:look.name,num:look.num,field:true});
 }
 function drawAttacker(a){
   const c=K.ctx;
-  // pulsing ring while aiming
   const k=K.kick;
+  const hj=k.headerJump, isHeader=!!(hj&&hj.x===a.x&&hj.y===a.y);
   if(k.phase==='aim'){
     c.save(); c.globalAlpha=.35+.15*Math.sin(a.pulse*3);
     c.strokeStyle='#ffd23f'; c.lineWidth=3;
     c.beginPath(); c.arc(a.x,a.y,20*ps(a.y),0,6.28); c.stroke(); c.restore();
   }
-  const sc=ps(a.y)*(1+(k.headerJump&&k.headerJump.x===a.x?(Math.sin(Math.PI*Math.min(k.headerJump.t,1))*0.35):0));
+  const jumpH=isHeader?(hj.jump||0):0;
+  const sc=ps(a.y)*(isHeader?(1+Math.sin(Math.PI*Math.min((hj.t||0),1))*0.12):1)*1.08;
+  const footY=a.y-jumpH;
   const look=a.look;
-  drawPerson(c,a.x,a.y,sc,look,{back:true,name:look.name,num:look.num});
+  drawPerson(c,a.x,footY,sc,look,{back:true,name:look.name,num:look.num,field:true,hl:isHeader,armsUp:isHeader});
 }
 function drawKicker(){
   const c=K.ctx,k=K.kick;
   const look=getLook(state.sel);
-  const sc=ps(k.kicker.y)*1.12;
-  drawPerson(c,k.kicker.x,k.kicker.y,sc,look,{back:true,name:look.name,num:look.num});
+  const sc=ps(k.kicker.y)*1.14;
+  drawPerson(c,k.kicker.x,k.kicker.y,sc,look,{back:true,name:look.name,num:look.num,field:true,hl:true});
 }
 function drawKeeper(){
   const c=K.ctx,k=K.kick,keep=k.keeper;
@@ -1815,21 +1897,22 @@ function drawKeeper(){
     c.save();
     c.translate(keep.x,232-hipH-(a.lift||0));
     c.rotate(a.rot);
-    drawPerson(c,0,32,sc,keep.look,{armsUp:true,gloves:true});
+    drawPerson(c,0,32,sc,keep.look,{armsUp:true,gloves:true,field:true,hl:true});
     c.restore();
   } else {
-    drawPerson(c,keep.x,230,sc,keep.look,{armsUp:true,gloves:true});
+    drawPerson(c,keep.x,230,sc,keep.look,{armsUp:true,gloves:true,field:true});
   }
 }
 function drawBallThing(){
   const c=K.ctx,k=K.kick;
   const p=ballScreenPos();
+  const f=k.flight, curving=!!(f&&Math.abs(f.off||0)>40);
   // trail
   c.save();
   k.trail.forEach((t,i)=>{
     const ss=t.y-t.h*kk(t.y);
-    c.globalAlpha=(i+1)/k.trail.length*0.35;
-    c.fillStyle='#fff'; c.beginPath(); c.arc(t.x,ss,br(t.y)*(i+1)/k.trail.length,0,6.28); c.fill();
+    c.globalAlpha=(i+1)/k.trail.length*(curving?0.5:0.35);
+    c.fillStyle=curving?'#ffd23f':'#fff'; c.beginPath(); c.arc(t.x,ss,br(t.y)*(i+1)/k.trail.length,0,6.28); c.fill();
   });
   c.restore();
   // shadow
@@ -1853,11 +1936,34 @@ function drawAimUI(){
   const ball=k.ball;
   if(k.aim.down&&k.aim.path.length){
     const last=k.aim.path[k.aim.path.length-1];
-    c.save(); c.setLineDash([8,6]); c.strokeStyle='rgba(255,255,255,.8)'; c.lineWidth=2;
-    c.beginPath(); c.moveTo(ball.x,ball.y); c.lineTo(last.x,last.y); c.stroke(); c.restore();
+    const wide=k.spot.id.startsWith('wide');
+    const err=(100-state.acc)/100;
+    // Build the SAME curve the shot will follow so the preview is honest.
+    let tx=last.x, ty=last.y;
+    if(!wide && ty>230){ const t0=(ball.y-230)/(ball.y-ty); tx=ball.x+(last.x-ball.x)*t0; ty=230; }
+    tx+=gs()*err*70; ty+=gs()*err*40; ty=Math.min(ty,230);
+    const off=curveFromPath();
+    const perp=perpVec(ball,{x:tx,y:ty});
+    const P1={x:(ball.x+tx)/2+perp.x*off, y:(ball.y+ty)/2+perp.y*off};
+    c.save(); c.setLineDash([8,7]); c.lineWidth=2.6; c.lineCap='round';
+    c.strokeStyle='rgba(255,255,255,.85)';
+    c.beginPath(); c.moveTo(ball.x,ball.y);
+    for(let s=1;s<=16;s++){ const t=s/16; let p=bezier({x:ball.x,y:ball.y},P1,{x:tx,y:ty},t);
+      if(!wide && off){ const w=Math.sin(Math.PI*Math.pow(t,0.7)); p.x+=perp.x*off*0.12*w; p.y+=perp.y*off*0.12*w; }
+      c.lineTo(p.x,p.y); }
+    c.stroke(); c.restore();
+    // a little curl arrow showing which way it will bend
+    if(!wide && Math.abs(off)>8){
+      const mid={x:(ball.x+tx)/2+perp.x*off, y:(ball.y+ty)/2+perp.y*off};
+      const sgn=off>0?1:-1;
+      c.save(); c.translate(mid.x+sgn*6, mid.y); c.rotate(Math.atan2(mid.y-ball.y,mid.x-ball.x));
+      c.strokeStyle='#ffd23f'; c.lineWidth=2.4; c.setLineDash([]);
+      c.beginPath(); c.moveTo(sgn*8,0); c.lineTo(sgn*12, sgn*6); c.moveTo(sgn*12, -sgn*6); c.lineTo(sgn*12, sgn*12);
+      c.stroke(); c.restore();
+    }
     const accR=(100-state.acc)/100*72+4;
     c.save(); c.strokeStyle='#ffd23f'; c.lineWidth=2; c.setLineDash([4,4]);
-    c.beginPath(); c.arc(last.x,last.y,accR,0,6.28); c.stroke(); c.restore();
+    c.beginPath(); c.arc(tx,ty,accR,0,6.28); c.stroke(); c.restore();
     c.save(); c.strokeStyle='#fff'; c.lineWidth=2;
     c.beginPath(); c.moveTo(last.x-8,last.y); c.lineTo(last.x+8,last.y); c.moveTo(last.x,last.y-8); c.lineTo(last.x,last.y+8); c.stroke(); c.restore();
   } else {
@@ -1872,6 +1978,17 @@ function drawParticles(){
     if(p.type==='confetti'){
       c.save(); c.translate(p.x,p.y); c.rotate(p.t*6); c.scale(1,1-Math.sin(p.t*10)*0.4);
       c.fillStyle=p.c; c.fillRect(-p.r/2,-p.r/2,p.r,p.r); c.restore();
+    } else if(p.type==='impact'){
+      c.save(); c.globalAlpha=Math.max(0,1-p.t/p.life);
+      c.translate(p.x,p.y); c.rotate(p.t*14); c.fillStyle=p.c;
+      // little "+"-spark so impacts read clearly
+      c.fillRect(-p.r/2,-p.r*1.6,p.r/1.6,p.r*3.2);
+      c.fillRect(-p.r*1.6,-p.r/2,p.r*3.2,p.r/1.6);
+      c.restore();
+    } else if(p.type==='ring'){
+      c.save(); const a=Math.max(0,1-p.t/0.35);
+      c.globalAlpha=a*0.9; c.strokeStyle='#fff'; c.lineWidth=3*a+1;
+      c.beginPath(); c.arc(p.x,p.y,p.r+p.t*70,a===0?0:0,(a===0?0:6.28)); c.stroke(); c.restore();
     } else {
       c.fillStyle='#3f9d3f'; c.fillRect(p.x-1,p.y-1,2,2);
     }
