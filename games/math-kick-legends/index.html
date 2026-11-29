@@ -44,8 +44,9 @@
     font-family:'Nunito',sans-serif;font-weight:800;font-size:17px;cursor:pointer;color:#1a1206;
     background:linear-gradient(180deg,#ffe07a,#ffd23f);border:0;border-radius:14px;
     padding:12px 22px;box-shadow:0 5px 0 var(--gold2),0 8px 16px rgba(0,0,0,.35);
-    transition:transform .05s;
+    transition:transform .08s ease, box-shadow .08s ease;
   }
+  .btn:not(:disabled):hover{transform:translateY(-2px);box-shadow:0 7px 0 var(--gold2),0 12px 20px rgba(0,0,0,.4);}
   .btn:active{transform:translateY(4px);box-shadow:0 1px 0 var(--gold2),0 4px 10px rgba(0,0,0,.3);}
   .btn:focus-visible{outline:3px solid var(--gold);outline-offset:2px;}
   .btn.ghost{background:linear-gradient(180deg,#2a4a7a,#1e3a63);color:var(--txt);box-shadow:0 5px 0 #12294a;}
@@ -56,7 +57,10 @@
   .tile{
     cursor:pointer;border:0;border-radius:18px;color:#1a1206;padding:20px;text-align:left;position:relative;
     box-shadow:0 7px 0 rgba(0,0,0,.45),0 10px 22px rgba(0,0,0,.4);overflow:hidden;
+    transition:transform .12s ease, box-shadow .12s ease;
   }
+  @media(hover:hover){ .tile:hover{transform:translateY(-3px) rotate(-.4deg);box-shadow:0 10px 0 rgba(0,0,0,.45),0 18px 30px rgba(0,0,0,.45);} }
+  .tile:active{transform:translateY(2px);}
   .tile h2{margin:0 0 6px;font-size:22px;}
   .tile p{margin:0;font-size:14px;line-height:1.4;color:rgba(26,18,6,.85);}
   .tile .ic{font-size:44px;display:block;margin-bottom:6px;}
@@ -69,7 +73,8 @@
   .card{background:var(--card);border:1px solid #22406e;border-radius:18px;padding:20px;margin-top:18px;box-shadow:0 8px 24px rgba(0,0,0,.35);}
   .pill-row{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0;}
   .pill{font-family:'Nunito';font-weight:800;cursor:pointer;border:2px solid #22406e;background:var(--card2);color:var(--txt);
-    border-radius:999px;padding:8px 16px;font-size:14px;}
+    border-radius:999px;padding:8px 16px;font-size:14px;transition:border-color .12s ease, transform .12s ease;}
+  @media(hover:hover){ .pill:hover:not(.on):not(:disabled){border-color:var(--gold);transform:translateY(-1px);} }
   .pill.on{border-color:var(--gold);background:#1a3a66;color:var(--gold);box-shadow:0 0 0 2px var(--gold);}
   .pill.small{padding:6px 12px;font-size:13px;}
   .pill:disabled{opacity:.4;cursor:not-allowed;}
@@ -102,6 +107,17 @@
   .pcard .kitinfo{font-size:12px;color:var(--mut);margin:6px 0;}
   .pcard .btn{width:100%;margin-top:8px;font-size:15px;padding:10px;}
   select.kit{font-size:14px;padding:6px;width:100%;margin-top:4px;}
+
+  /* fancier shop cards */
+  .pcard{transition:transform .15s ease, box-shadow .15s ease;}
+  @media(hover:hover){ .pcard:hover{transform:translateY(-4px);box-shadow:0 12px 26px rgba(0,0,0,.45);} }
+  .pcard canvas{display:block;width:100%;height:auto;border-radius:12px;border:1px solid #22406e;background:#0b1c38;}
+  .pcard.legend{border:2px solid var(--gold);background:linear-gradient(180deg,#1c3a5e,#10203a);box-shadow:0 0 18px rgba(255,210,63,.25),0 6px 16px rgba(0,0,0,.3);}
+  .ovr{display:inline-flex;align-items:center;gap:6px;margin:6px 0 2px;font-family:'Russo One',sans-serif;font-size:16px;color:var(--gold);background:rgba(255,210,63,.12);border:1px solid rgba(255,210,63,.35);border-radius:999px;padding:3px 10px;}
+  .ovr small{font-size:10px;color:var(--mut);font-family:'Nunito',sans-serif;font-weight:800;letter-spacing:.5px;}
+  @media (prefers-reduced-motion: reduce){
+    .tile,.tile:hover,.btn:hover,.pcard:hover,.pill:hover{transform:none!important;}
+  }
 
   /* locker */
   .lock-wrap{display:grid;grid-template-columns:260px 1fr;gap:20px;margin-top:14px;}
@@ -150,7 +166,7 @@
   <h1 style="font-size:42px;margin:6px 0 2px;color:var(--gold);text-shadow:0 4px 0 #0a1c3a;">MATH KICK LEGENDS</h1>
   <p class="muted" style="margin-top:0;">Answer math questions, score free kicks, sign football superstars!</p>
   <div class="hero-row">
-    <canvas id="heroCanvas" width="420" height="320"></canvas>
+    <canvas id="heroCanvas" width="840" height="640"></canvas>
     <div class="hero-side">
       <h3 style="margin:0 0 8px;">Accuracy</h3>
       <div class="meter"><div id="accMeter" style="width:50%"></div></div>
@@ -161,7 +177,7 @@
   <div class="tiles">
     <button class="tile t-y" data-go="math"><span class="ic">➕➖✖️➗</span><h2>Math Zone</h2><p>Answer questions, earn tokens &amp; accuracy.</p></button>
     <button class="tile t-g" data-go="kick"><span class="ic">🥅⚽</span><h2>Free Kicks</h2><p>Take 3 free kicks per round against a wall and a keeper.</p></button>
-    <button class="tile t-b" data-go="shop"><span class="ic">⭐</span><h2>Transfer Market</h2><p>Sign 25 real superstars with your tokens.</p></button>
+    <button class="tile t-b" data-go="shop"><span class="ic">⭐</span><h2>Transfer Market</h2><p>Sign <span id="shopCount">37</span> real superstars with your tokens.</p></button>
     <button class="tile t-r" data-go="locker"><span class="ic">🎽</span><h2>Locker Room</h2><p>Customise your own player.</p></button>
   </div>
 </section>
@@ -230,7 +246,7 @@
   <h1 style="margin:4px 0;">Locker Room</h1>
   <p class="muted">Customise your own player — everything saves automatically.</p>
   <div class="lock-wrap">
-    <div class="lock-prev"><canvas id="lockCanvas" width="260" height="300"></canvas></div>
+    <div class="lock-prev"><canvas id="lockCanvas" width="520" height="600"></canvas></div>
     <div>
       <div class="opt-group">
         <label>Name on back (max 10)</label>
@@ -296,6 +312,18 @@ const PLAYERS = [
   ['lewandowski','Lewandowski','LEWANDOWSKI',9,700,1.1,1.3,false,'#f1c9a8','sidepart','#3b2a1a','stubble','#f97316',['bayern','barcelona','dortmund','poland']],
   ['kane','Kane','KANE',9,700,1.1,1.3,false,'#f6d3b3','sidepart','#7a4a24','none','#ffffff',['tottenham','bayern','england']],
   ['son','Son Heung-min','SON',7,800,1.3,1.2,false,'#e8c49a','sidepart','#141414','none','#a3e635',['tottenham','southkorea']],
+  ['iniesta','Iniesta','INIESTA',8,950,1.5,0.95,false,'#f1c9a8','bald','#2b1d14','stubble','#f97316',['barcelona','spain']],
+  ['xavi','Xavi','XAVI',6,900,1.5,0.9,false,'#e8b894','short','#3b2a1a','full','#111827',['barcelona','spain']],
+  ['rivaldo','Rivaldo','RIVALDO',10,1000,1.5,1.3,true,'#8d5a3b','curly','#141414','none','#ffffff',['brazil','barcelona','acmilan']],
+  ['suarez','Su\u00e1rez','SU\u00c1REZ',9,850,1.2,1.3,false,'#d4a073','short','#141414','full','#ef4444',['uruguay','barcelona','liverpool','atletico']],
+  ['cantona','Cantona','CANTONA',7,1050,1.35,1.2,true,'#f1c9a8','short','#3b2a1a','stubble','#f97316',['manutd','france']],
+  ['baggio','Baggio','BAGGIO',10,1100,1.5,1.05,true,'#f1c9a8','ponytail','#141414','none','#f97316',['juventus','acmilan','italy','boca']],
+  ['maldini','Maldini','MALDINI',3,800,0.95,1.1,false,'#f1c9a8','long','#3b2a1a','none','#111827',['acmilan','italy']],
+  ['saka','Bukayo Saka','SAKA',7,850,1.3,1.15,false,'#8d5a3b','afro','#141414','none','#22d3ee',['arsenal','england']],
+  ['foden','Foden','FODEN',47,850,1.35,1.15,false,'#f6d3b3','sidepart','#c2652a','none','#facc15',['mancity','england']],
+  ['musiala','Musiala','MUSIALA',42,900,1.4,1.1,false,'#8d5a3b','curly','#141414','none','#111827',['bayern','germany']],
+  ['drogba','Drogba','DROGBA',11,850,1.05,1.45,false,'#5c3a24','buzz','#141414','none','#a3e635',['chelsea','ivorycoast']],
+  ['griezmann','Griezmann','GRIEZMANN',7,850,1.3,1.2,false,'#e0b48c','sidepart','#3b2a1a','stubble','#facc15',['atletico','france']],
 ];
 
 // Kits: [id, displayName, pattern, c1, c2, shorts, socks]
@@ -335,6 +363,11 @@ const KITS = [
   ['spain','Spain','solid','#c60b1e','#ffc400','#1d2d5c','#1d2d5c'],
   ['italy','Italy','solid','#0066b3','#ffffff','#ffffff','#0066b3'],
   ['sweden','Sweden','solid','#fecc02','#006aa7','#006aa7','#fecc02'],
+  ['uruguay','Uruguay','solid','#7fb3e5','#111111','#111111','#111111'],
+  ['germany','Germany','solid','#ffffff','#111111','#111111','#ffffff'],
+  ['chelsea','Chelsea','solid','#034694','#ffffff','#034694','#ffffff'],
+  ['atletico','Atlético','stripes','#e91e24','#ffffff','#0f2d5e','#e91e24'],
+  ['ivorycoast','Ivory Coast','solid','#f77f00','#ffffff','#ffffff','#f77f00'],
 ];
 const KIT_BY_ID = {}; KITS.forEach(k=>KIT_BY_ID[k[0]]=k);
 
@@ -584,6 +617,7 @@ function drawPerson(c,x,footY,scale,look,opts){
     ctx.fillStyle=sockC; ctx.fillRect(lx-4.4,-26,8.8,19);
     ctx.strokeStyle=POUT; ctx.lineWidth=1; ctx.strokeRect(lx-4.4,-26,8.8,19);
     ctx.fillStyle='rgba(255,255,255,.9)'; ctx.fillRect(lx-4.4,-19,8.8,3);
+    ctx.fillStyle='rgba(255,255,255,.55)'; ctx.fillRect(lx-4.4,-12.5,8.8,1.6);
     ctx.fillStyle='rgba(0,0,0,.25)'; ctx.fillRect(lx-4.4,-26,8.8,2.6);
     // boots
     const bg=ctx.createLinearGradient(0,-7,0,0);
@@ -594,6 +628,9 @@ function drawPerson(c,x,footY,scale,look,opts){
     ctx.strokeStyle=POUT; ctx.lineWidth=1; ctx.stroke();
     ctx.fillStyle='rgba(255,255,255,.35)'; ctx.fillRect(lx-3.4,-7,2,3);
     ctx.fillStyle='rgba(0,0,0,.4)'; ctx.fillRect(lx-5.2,-0.4,10.4,1);
+    // studs under the sole
+    ctx.fillStyle='rgba(0,0,0,.55)';
+    ctx.fillRect(lx-4.2,0.2,2.2,1.4); ctx.fillRect(lx-1.1,0.2,2.2,1.4); ctx.fillRect(lx+1.9,0.2,2.2,1.4);
   }
 
   // ---- shorts ----
@@ -670,6 +707,9 @@ function drawPerson(c,x,footY,scale,look,opts){
   hg.addColorStop(0,shade(skin,.18)); hg.addColorStop(1,shade(skin,-.12));
   ctx.beginPath(); ctx.arc(0,-102,13,0,6.28); ctx.fillStyle=hg; ctx.fill();
   ctx.strokeStyle=POUT; ctx.lineWidth=1.3; ctx.stroke();
+  // soft rim light on the top of the head (stadium glow)
+  ctx.strokeStyle='rgba(255,255,255,.22)'; ctx.lineWidth=1.4; ctx.lineCap='round';
+  ctx.beginPath(); ctx.arc(0,-102,11.4,-2.4,-1.1); ctx.stroke();
 
   if(opts.back){ drawHairBack(look); }
   else{
@@ -686,6 +726,8 @@ function drawFaceFront(look){
   for(const sgn of[-1,1]){
     ctx.fillStyle='#fff'; ctx.beginPath(); ctx.ellipse(sgn*4.5,-104,2.6,3,0,0,6.28); ctx.fill();
     ctx.fillStyle='#1a1a2e'; ctx.beginPath(); ctx.arc(sgn*4.5,-104,1.3,0,6.28); ctx.fill();
+    // tiny eye sparkle makes faces pop
+    ctx.fillStyle='rgba(255,255,255,.95)'; ctx.beginPath(); ctx.arc(sgn*4.5-0.6,-104.8,0.55,0,6.28); ctx.fill();
     // eyebrow
     ctx.strokeStyle=look.hairC; ctx.lineWidth=1.3; ctx.lineCap='round';
     ctx.beginPath(); ctx.moveTo(sgn*6.5,-109.5); ctx.quadraticCurveTo(sgn*4.5,-111,sgn*2.4,-109.8); ctx.stroke();
@@ -871,18 +913,43 @@ function getLook(id){
 // ---------- portraits ----------
 function portraitBackdrop(ctx,w,h,night){
   const g=ctx.createLinearGradient(0,0,0,h);
-  g.addColorStop(0,'#02060f'); g.addColorStop(.5,'#0f2648'); g.addColorStop(.78,'#0a3a2a'); g.addColorStop(1,'#062c1a');
+  g.addColorStop(0,'#02060f'); g.addColorStop(.45,'#12294f'); g.addColorStop(.78,'#0a3a2a'); g.addColorStop(1,'#062c1a');
   ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
-  ctx.fillStyle='rgba(255,255,255,.5)';
-  for(let i=0;i<40;i++){ ctx.globalAlpha=Math.random()*.7; ctx.fillRect(Math.random()*w,Math.random()*h*0.55,1.5,1.5); }
+  // distant crowd tier at the top of the stadium
+  const cols=['#334155','#dc2626','#1d4ed8','#16a34a','#a855f7','#eab308','#0e7490','#db2777'];
+  for(let y=0;y<h*0.16 && y<Math.max(40,h*0.2);y+=4){
+    for(let x=4;x<w;x+=7){
+      if(Math.random()<0.62){
+        ctx.globalAlpha=.22+Math.random()*.4;
+        ctx.fillStyle=cols[Math.floor(Math.random()*cols.length)];
+        ctx.fillRect(x,y,6,4);
+      }
+    }
+  }
   ctx.globalAlpha=1;
-  // spotlight
-  ctx.save(); ctx.globalAlpha=.16; ctx.fillStyle='#fff8d0';
-  ctx.beginPath(); ctx.moveTo(w/2,-5); ctx.lineTo(w/2-100,h*.75); ctx.lineTo(w/2+100,h*.75); ctx.closePath(); ctx.fill(); ctx.restore();
-  // floor glow
-  ctx.save(); const fg=ctx.createRadialGradient(w/2,h*.8,0,w/2,h*.8,w*.32);
-  fg.addColorStop(0,'rgba(255,240,170,.5)'); fg.addColorStop(1,'rgba(255,240,170,0)');
+  // stars
+  ctx.fillStyle='rgba(255,255,255,.6)';
+  for(let i=0;i<60;i++){ ctx.globalAlpha=Math.random()*.7; ctx.fillRect(Math.random()*w,Math.random()*h*0.42,1.6,1.6); }
+  ctx.globalAlpha=1;
+  // warm stadium glow behind the player
+  const inner=ctx.createRadialGradient(w/2,h*0.6,8,w/2,h*0.6,h*0.62);
+  inner.addColorStop(0,'rgba(255,236,150,.34)'); inner.addColorStop(.45,'rgba(255,224,120,.10)'); inner.addColorStop(1,'rgba(255,224,120,0)');
+  ctx.fillStyle=inner; ctx.fillRect(0,0,w,h);
+  // spotlight beam
+  ctx.save(); ctx.globalAlpha=.15; ctx.fillStyle='#fff8d0';
+  ctx.beginPath(); ctx.moveTo(w/2,-5); ctx.lineTo(w/2-110,h*.78); ctx.lineTo(w/2+110,h*.78); ctx.closePath(); ctx.fill(); ctx.restore();
+  // floodlight glow, top corners
+  for(const sx of[0,w]){
+    const fl=ctx.createRadialGradient(sx,10,2,sx,10,64);
+    fl.addColorStop(0,'rgba(220,240,255,.40)'); fl.addColorStop(1,'rgba(220,240,255,0)');
+    ctx.fillStyle=fl; ctx.beginPath(); ctx.arc(sx,10,64,0,6.28); ctx.fill();
+  }
+  // floor glow + a crisp ground line
+  ctx.save(); const fg=ctx.createRadialGradient(w/2,h*.8,0,w/2,h*.8,w*.34);
+  fg.addColorStop(0,'rgba(255,240,170,.55)'); fg.addColorStop(1,'rgba(255,240,170,0)');
   ctx.fillStyle=fg; ctx.fillRect(0,h*.6,w,h*.4); ctx.restore();
+  ctx.strokeStyle='rgba(255,255,255,.12)'; ctx.lineWidth=1.2;
+  ctx.beginPath(); ctx.moveTo(w*0.12,h*.92); ctx.lineTo(w*0.88,h*.92); ctx.stroke();
 }
 function drawPortrait(canvas,id,night,scaleAdj){
   const ctx=canvas.getContext('2d'), w=canvas.width, h=canvas.height;
@@ -891,7 +958,7 @@ function drawPortrait(canvas,id,night,scaleAdj){
   const look=getLook(id);
   const s=(w/420)*(scaleAdj||1);
   drawPerson(ctx,w/2,h*0.80,s,look,{num:look.num});
-  drawBall(ctx,w/2,h*0.80+4,5,0);
+  drawBall(ctx,w/2,h*0.80+3.5*s,5*s,0);
 }
 
 /* =========================================================
@@ -997,6 +1064,7 @@ function renderHome(){
   const b=currentBlock();
   const qi=state.q%5+1;
   $('homeLine').textContent='Next in the Math Zone: '+b.name+', question '+qi+' of 5 (+'+b.tokens+' tokens each). Goals scored so far: '+state.goals+'.';
+  const sc=$('shopCount'); if(sc)sc.textContent=PLAYERS.length-1;
   refreshChips();
 }
 
@@ -1023,12 +1091,15 @@ function renderShop(){
     let show= shopFilter==='all'||(shopFilter==='legend'&&p[7])||(shopFilter==='mine'&&owned)||(shopFilter==='afford'&&afford&&!owned);
     if(shopFilter==='afford'&&(owned||id==='you'))show=true;
     if(!show)return;
-    const card=document.createElement('div'); card.className='pcard';
-    const cv=document.createElement('canvas'); cv.width=180; cv.height=190;
-    drawPortrait(cv,id,true,1.05);
+    const card=document.createElement('div'); card.className='pcard'+(p[7]?' legend':'');
+    const cv=document.createElement('canvas'); cv.width=360; cv.height=380;
+    drawPortrait(cv,id,true,1.08);
     card.appendChild(cv);
     if(p[7]){ const t=document.createElement('div'); t.className='lg-tag'; t.textContent='LEGEND'; card.appendChild(t); }
     const nm=document.createElement('div'); nm.className='nm'; nm.textContent=p[1]; card.appendChild(nm);
+    const ovr=document.createElement('div'); ovr.className='ovr';
+    ovr.innerHTML='&#9733; '+Math.round(((p[5]/1.6)+(p[6]/1.4))/2*100)+' <small>OVERALL</small>';
+    card.appendChild(ovr);
     // bars
     card.appendChild(barRow('Curve','c',p[5]/1.6));
     card.appendChild(barRow('Power','p',p[6]/1.4));
@@ -1065,7 +1136,7 @@ function renderShop(){
 function barRow(label,cls,val){
   const wrap=document.createElement('div'); wrap.style.margin='4px 0';
   const barl=document.createElement('div'); barl.className='barl';
-  barl.innerHTML='<span>'+label+'</span><span>'+(label==='Curve'?val.toFixed(2):val.toFixed(2))+'</span>';
+  barl.innerHTML='<span>'+label+'</span><span>'+Math.round(val*100)+'</span>';
   const bar=document.createElement('div'); bar.className='bar';
   const f=document.createElement('div'); f.className=cls; f.style.width=(clamp(val,0,1)*100)+'%';
   bar.appendChild(f); wrap.appendChild(barl); wrap.appendChild(bar);
@@ -1259,6 +1330,27 @@ function buildStadium(){
     g.fillStyle=(i%2===0)?'#ffd23f':'#7dd3fc';
     g.fillText(ads[i%ads.length],140*i+70,182);
   }
+  // light pools on the turf from the floodlights
+  const pools=[[110,300],[490,250],[880,300]];
+  for(const [px,py] of pools){
+    const pg2=g.createRadialGradient(px,py,4,px,py,110);
+    pg2.addColorStop(0,'rgba(255,244,200,.20)'); pg2.addColorStop(1,'rgba(255,244,200,0)');
+    g.fillStyle=pg2; g.beginPath(); g.arc(px,py,110,0,6.28); g.fill();
+  }
+  // phone lights + camera flashes twinkling in the crowd
+  for(let i=0;i<180;i++){
+    const sx=Math.random()*W, sy=84+Math.random()*86;
+    if(sy<170){
+      g.globalAlpha=.22+Math.random()*.55;
+      g.fillStyle=Math.random()<.5?'#ffffff':'#ffd23f';
+      g.fillRect(sx,sy,1.4,1.4);
+    }
+  }
+  g.globalAlpha=1;
+  // glow band along the stand roof
+  const roof=g.createLinearGradient(0,78,0,94);
+  roof.addColorStop(0,'rgba(120,180,255,.12)'); roof.addColorStop(1,'rgba(120,180,255,0)');
+  g.fillStyle=roof; g.fillRect(0,76,W,18);
   STADIUM=c;
 }
 function pickSkin(){ const s=SKINS; return s[Math.floor(Math.random()*s.length)]; }
@@ -1305,7 +1397,7 @@ const SPOTS=[
 function spotById(id){ return SPOTS.find(s=>s.id===id); }
 function pickOpponentKit(){
   const my=getLook(state.sel);
-  const pool=['italy','netherlands','liverpool','dortmund','juventus','acmilan','napoli','france','croatia','mancity','bayern','sweden','inter','boca','portugal','tottenham'];
+  const pool=['italy','netherlands','liverpool','dortmund','juventus','acmilan','napoli','france','croatia','mancity','bayern','sweden','inter','boca','portugal','tottenham','atletico','chelsea','uruguay','germany','ivorycoast'];
   const options=pool.map(id=>kitById(id)).filter(k=>k&&rgbDist(k[3],my.jersey)>200&&rgbDist(k[3],'#a3e635')>150);
   return (options.length?options[Math.floor(Math.random()*options.length)]:kitById('italy'));
 }
@@ -1822,16 +1914,26 @@ function renderKick(){
 function drawPosts(){
   const c=K.ctx;
   // base shadows
-  c.fillStyle='rgba(0,0,0,.25)';
-  c.beginPath(); c.ellipse(300,231,16,5,0,0,6.28); c.fill();
-  c.beginPath(); c.ellipse(660,231,16,5,0,0,6.28); c.fill();
-  const pg=c.createLinearGradient(0,110,0,230);
+  c.fillStyle='rgba(0,0,0,.3)';
+  c.beginPath(); c.ellipse(300,231,17,5.5,0,0,6.28); c.fill();
+  c.beginPath(); c.ellipse(660,231,17,5.5,0,0,6.28); c.fill();
+  // soft glow from the stadium lights behind the goal
+  const bg=c.createRadialGradient(480,112,6,480,112,120);
+  bg.addColorStop(0,'rgba(220,240,255,.18)'); bg.addColorStop(1,'rgba(220,240,255,0)');
+  c.fillStyle=bg; c.fillRect(300,10,360,210);
+  const pg=c.createLinearGradient(0,104,0,234);
   pg.addColorStop(0,'#ffffff'); pg.addColorStop(1,'#8a94a6');
   c.fillStyle=pg;
   // posts
   c.fillRect(296,110,8,120); c.fillRect(656,110,8,120);
-  // crossbar
+  // crossbar with a bright top edge + rounded end caps
+  c.fillStyle='#ffffff';
   c.fillRect(296,106,368,8);
+  c.fillStyle='rgba(255,255,255,.85)'; c.fillRect(296,106,368,2.4);
+  c.beginPath(); c.arc(300,110,5.6,0,6.28); c.fillStyle=pg; c.fill();
+  c.beginPath(); c.arc(660,110,5.6,0,6.28); c.fill();
+  c.beginPath(); c.arc(300,230,5.6,0,6.28); c.fill();
+  c.beginPath(); c.arc(660,230,5.6,0,6.28); c.fill();
   c.strokeStyle='rgba(20,30,50,.4)'; c.lineWidth=1;
   c.strokeRect(296,110,8,120); c.strokeRect(656,110,8,120); c.strokeRect(296,106,368,8);
 }
