@@ -503,30 +503,30 @@ function torsoPath(){
   ctx.beginPath();
   ctx.moveTo(-23,-88);
   ctx.quadraticCurveTo(0,-100,23,-88);      // shoulders
-  ctx.quadraticCurveTo(25,-76,17,-50);      // right side in to waist
-  ctx.quadraticCurveTo(0,-45,-17,-50);      // bottom
+  ctx.quadraticCurveTo(25,-76,17,-36);      // right side down to the shorts
+  ctx.quadraticCurveTo(0,-33,-17,-36);      // bottom hem meets the shorts
   ctx.quadraticCurveTo(-25,-76,-23,-88);    // left side
   ctx.closePath();
 }
 // Pattern drawn in c2 over a c1 base (already clipped to torso shape)
 function drawKitPattern(pat,c1,c2){
   ctx.fillStyle=c2;
-  if(pat==='stripes'){ for(let x=-36;x<=36;x+=16)ctx.fillRect(x-4,-96,8,58); }
-  else if(pat==='pinstripes'){ for(let x=-36;x<=40;x+=5)ctx.fillRect(x-.55,-96,1.1,58); }
-  else if(pat==='hoops'){ for(let y=-96;y<=-50;y+=11)ctx.fillRect(-23,y-2.75,46,5.5); }
+  if(pat==='stripes'){ for(let x=-36;x<=36;x+=16)ctx.fillRect(x-4,-96,8,64); }
+  else if(pat==='pinstripes'){ for(let x=-36;x<=40;x+=5)ctx.fillRect(x-.55,-96,1.1,64); }
+  else if(pat==='hoops'){ for(let y=-92;y<=-36;y+=11)ctx.fillRect(-23,y-2.75,46,5.5); }
   else if(pat==='band'){ ctx.fillRect(-23,-85.5,46,11); }
   else if(pat==='centre'){
     const bothDark=luminance(c1)<120&&luminance(c2)<120;
-    if(bothDark){ctx.fillStyle='#ffffff';ctx.fillRect(-8,-96,16,58);}
-    ctx.fillStyle=c2; ctx.fillRect(-6,-96,12,58);
+    if(bothDark){ctx.fillStyle='#ffffff';ctx.fillRect(-8,-96,16,64);}
+    ctx.fillStyle=c2; ctx.fillRect(-6,-96,12,64);
   }
   else if(pat==='sash'){
     ctx.save(); ctx.translate(0,-73); ctx.rotate(0.62); ctx.fillRect(-24,-6,48,12); ctx.restore();
   }
-  else if(pat==='halves'){ ctx.fillRect(0,-96,23,58); }
-  else if(pat==='diag'){ ctx.beginPath(); ctx.moveTo(23,-96); ctx.lineTo(23,-50); ctx.lineTo(-14,-50); ctx.closePath(); ctx.fill(); }
+  else if(pat==='halves'){ ctx.fillRect(0,-96,23,64); }
+  else if(pat==='diag'){ ctx.beginPath(); ctx.moveTo(23,-96); ctx.lineTo(23,-36); ctx.lineTo(-14,-36); ctx.closePath(); ctx.fill(); }
   else if(pat==='checks'){
-    for(let i=0;i<7;i++)for(let j=0;j<9;j++){
+    for(let i=0;i<7;i++)for(let j=0;j<12;j++){
       if((i+j)%2===0)ctx.fillRect(-23+i*6.6,-96+j*5.5,6.6,5.5);
     }
   }
@@ -535,7 +535,7 @@ function drawKitPattern(pat,c1,c2){
 function drawTorsoBody(c1,c2,pat){
   ctx.fillStyle=c1; torsoPath(); ctx.fill();
   ctx.save(); ctx.clip(); drawKitPattern(pat,c1,c2);
-  const g=ctx.createLinearGradient(-20,-96,22,-50);
+  const g=ctx.createLinearGradient(-20,-96,22,-36);
   g.addColorStop(0,'rgba(255,255,255,.28)');
   g.addColorStop(.5,'rgba(255,255,255,0)');
   g.addColorStop(1,'rgba(0,0,0,.22)');
@@ -671,6 +671,11 @@ function drawPerson(c,x,footY,scale,look,opts){
 
   // ---- torso ----
   drawTorsoBody(c1,c2,pat);
+  // waistband joins the shirt hem to the shorts (no gap in the middle)
+  ctx.fillStyle=shade(look.shorts,-.12);
+  ctx.fillRect(-16.5,-36,33,3.4);
+  ctx.fillStyle='rgba(255,255,255,.26)'; ctx.fillRect(-16.5,-35.6,33,1.2);
+  ctx.strokeStyle=POUT; ctx.lineWidth=1; ctx.strokeRect(-16.5,-36,33,3.4);
   drawCollar(c1,c2,!!opts.back);
   const txt=contrastText(c1), out=txt==='#111827'?'#ffffff':'#111827';
   if(opts.back){
