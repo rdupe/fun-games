@@ -1,4 +1,4 @@
-# Web game development standards
+# Game development standards
 
 Best practices for every game in this arcade. If anything here conflicts with 01-house-rules.md, the house rules win.
 
@@ -91,3 +91,32 @@ Check, and tell us the results:
 - [ ] Questions and answers are correct (test at least 10).
 - [ ] Title, How to play, and Game over screens all work.
 - [ ] Works when embedded in a Google Site (no alerts, focus prompt shown).
+- [ ] LESSON.md exists and the game follows its method, mistakes table and hint ladder
+- [ ] Tested at least one wrong answer for each common mistake: the right hint shows, then a similar retry question
+
+## 13. Guided learning (every game)
+Every game teaches, not just quizzes. Before building or changing a game, read games/<name>/LESSON.md and follow it. If it's missing, run the lesson-design skill first.
+
+The path
+- Learn → practise → master, in small levels. Each level starts with a short "Here's how" example using the method in LESSON.md.
+- Level up when the mastery rule in LESSON.md is met (default: 4 of the last 5 correct). After 2 misses in a row, drop to easier questions or replay the example.
+- Missed questions come back later in the round (a "try again" queue) with new numbers.
+
+When a player is wrong
+1. Diagnose: match the wrong answer to a common mistake in the LESSON.md mistakes table. Build wrong multiple-choice options from these mistakes, so each choice shows what went wrong.
+2. Hint ladder: 1st miss → a nudge for that specific mistake. 2nd miss → a bigger hint. 3rd miss → a step-by-step worked example showing the correct answer.
+3. Retry: straight after, give a similar question (same skill, new numbers).
+4. Be kind. Never say "wrong" harshly, never wipe out progress, and never add penalties that make players guess fast.
+
+Method
+- Teach only with the method in LESSON.md (the way the player learns at school). Never switch methods. If LESSON.md has no method, ask us.
+- Explanations: short, simple words, one idea at a time. Show, don't tell (visuals, number lines, groups of objects).
+
+Progress
+- Save level, mastery and the list of missed skills in localStorage (see section 7).
+- Show progress clearly (stars, a path map, badges). Celebrate when a level is mastered.
+- End-of-round screen: one thing you're great at, plus one thing to practise next.
+
+Content
+- Facts must be correct for the grade level. Generate questions in code from rules where possible, and check every generated answer.
+- If unsure about a fact or method, ask instead of guessing.
