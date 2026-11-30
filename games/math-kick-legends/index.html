@@ -1424,7 +1424,7 @@ function beginKick(){
     wall:[], teammates:[], boxPlayers:[], time:0, mode:'idle',
     kicker:{x:0,y:0}, flight:null, msg:null, msgT:0, result:null,
     camTarget:CAMERAS[spot.cam], confetti:[], netRipples:[], ballSpin:0,
-    trail:[], ballVel:null, keeper:null, done:false, headerJump:null,
+    trail:[], keeper:null, done:false, headerJump:null,
     jumpOn:false, mateSlide:false
   };
   K.cam=Object.assign({},CAMERAS[spot.cam]);
@@ -1432,6 +1432,22 @@ function beginKick(){
   buildWall(); buildKicker(); buildKeeper();
   if(spot.id.startsWith('wide')) buildBoxPlayers();
   updateKickUI();
+}
+/* Random squad-mates: they wear YOUR kit, but each one is a different person
+   with their own face, back name and number — never clones of you. */
+const TEAM_NICKS=['ACE','BOLT','RUDY','TIGER','CHAMP','SLICK','ROCKY','BLAZE','MAXX','DUKE','FLASH','IZZY','JAX','KIP','LEO','NEO','PIP','REX','SAM','VIC','WIZ','ZED'];
+function makeTeammateLook(usedNums){
+  const my=getLook(state.sel);
+  let num=rint(2,99), guard=0;
+  while(usedNums&&usedNums.includes(num)&&guard++<60)num=rint(2,99);
+  let name=pick(TEAM_NICKS), guard2=0;
+  while(name===my.name&&guard2++<10)name=pick(TEAM_NICKS);
+  return {
+    skin:pick(SKINS), hair:pick(HAIR_STYLES), hairC:pick(HAIR_COLS),
+    beard:pick(BEARDS), boots:pick(BOOT_COLS),
+    jersey:my.jersey, j2:my.j2, pat:my.pat, shorts:my.shorts, socks:my.socks, badge:my.badge,
+    num:num, name:name
+  };
 }
 function buildWall(){
   const k=K.kick,b=k.ball,spot=k.spot;
@@ -1450,7 +1466,11 @@ function buildWall(){
   for(let i=0;i<n;i++){ const off=(i-(n-1)/2)*spacing; members.push({x:cx+perp.x*off,y:cy+perp.y*off}); }
   k.wallDir=dir; k.wallPerp=perp;
   k.wall=members.slice(0,defs).map(m=>makeDefender(m));
-  k.teammates=members.slice(defs).map(m=>({x:m.x,y:m.y,look:getLook(state.sel),num:getLook(state.sel).num,baseX:m.x,slide:false}));
+  const usedTeam=[];
+  k.teammates=members.slice(defs).map(m=>{
+    const lk=makeTeammateLook(usedTeam); usedTeam.push(lk.num);
+    return {x:m.x,y:m.y,look:lk,num:lk.num,baseX:m.x,slide:false};
+  });
   k.jumpOn=Math.random()<0.55;
 }
 function makeDefender(m){
@@ -1472,9 +1492,9 @@ function buildKeeper(){
 function buildBoxPlayers(){
   const k=K.kick,L=k.spot.id==='wideL';
   const ranges=L?[[560,620],[470,520],[380,430]]:[[340,400],[440,490],[530,580]];
-  k.boxPlayers=[];
+  k.boxPlayers=[]; const usedTeam=[];
   for(let i=0;i<3;i++){
-    const look=getLook(state.sel);
+    const look=makeTeammateLook(usedTeam); usedTeam.push(look.num);
     const gx=rand(ranges[i][0],ranges[i][1]), gy=rint(258,310);
     const a={x:gx,y:gy,look,num:look.num,pulse:rand(0,6.28),runTo:null};
     a.marker={x:gx+(L?-14:14),y:gy-10,look:{skin:pick(SKINS),hair:pick(HAIR_STYLES),hairC:pick(HAIR_COLS),beard:pick(BEARDS),boots:pick(BOOT_COLS),jersey:K.roundKit[3],j2:K.roundKit[4],pat:K.roundKit[2],shorts:K.roundKit[5],socks:K.roundKit[6],badge:'on'},num:rint(2,30)};
@@ -1767,13 +1787,19 @@ function finishShot(){
   showMsg(label,isGoal,1.9);
   if(isGoal){ goalEffect(tx,ty); }
   else if(label.indexOf('Saved')>=0||label.indexOf('claims')>=0){
-    sfx.hit(); addShake(0.28); spawnImpact(tx,ty,true); k.ballFade=false;
+    sfx.hit(); addShake(0.28); spawnImpact(tx,ty,true);
   }
   else if(label.indexOf('post')>=0||label.indexOf('crossbar')>=0){
-    sfx.hit(); addShake(0.22); spawnImpact(tx,ty,false); k.ballFade=true;
+    sfx.hit(); addShake(0.22); spawnImpact(tx,ty,false);
   }
-  else { k.ballFade=true; sfx.ooh(); }
-  finishResultBall(tx,ty,isGoal);
+  else { sfx.ooh(); }
+  // Send the ball on its way instead of freezing it where it crossed.
+  let mode='out';
+  if(isGoal)mode='net';
+  else if(label.indexOf('Saved')>=0)mode='saved';
+  else if(label.indexOf('post')>=0||label.indexOf('crossbar')>=0)mode='frame';
+  k.resultX=tx; k.resultY=ty; k.resultGoal=isGoal;
+  beginResultBall(mode);
 }
 function blockByWall(){
   const k=K.kick;
@@ -1786,9 +1812,9 @@ function blockByWall(){
   let nd=null,ndd=1e9;
   k.wall.forEach(d=>{ const d0=dist(g.x,g.y,d.x,d.y); if(d0<ndd){ndd=d0;nd=d;} });
   if(nd){ nd.flinchStart=k.time; nd.flinchDir=(nd.x<g.x?-1:1); }
-  k.ballFade=true;
-  k.ballGround={x:g.x-k.wallDir.x*40, y:g.y-k.wallDir.y*40};
-  k.ballHeight=4;
+  // The wall knocks it back: the ball pops up, falls and rolls clear.
+  k.resultX=g.x; k.resultY=g.y;
+  beginResultBall('wall');
   registerShot();
 }
 function goalEffect(tx,ty){
@@ -1796,19 +1822,92 @@ function goalEffect(tx,ty){
   for(let i=0;i<90;i++)K.particles.push({x:tx,y:230,vx:(Math.random()-.5)*260,vy:-rand(120,360),g:320,life:rand(.8,1.8),t:0,type:'confetti',c:pick(['#ffd23f','#ff5a5f','#7ee787','#60a5fa','#f472b6','#a78bfa']),r:rand(3,6)});
   K.kick.netRipples.push({x:tx,y:ty,t:0});
 }
-function finishResultBall(tx,ty,isGoal){
-  const k=K.kick;
-  k.resultX=tx; k.resultY=ty; k.resultGoal=isGoal;
-  k.ballVel={x:0,y:0}; k.fadetime=0;
+function beginResultBall(mode,start){
+  const k=K.kick,f=k.flight;
+  const tx=(start&&start.x!==undefined)?start.x:k.resultX;
+  const ty=(start&&start.y!==undefined)?start.y:k.resultY;
+  const Hh=Math.max(0,230-ty);
+  // Which way and how fast the ball was travelling as it crossed the line
+  let tg={x:0,y:1}, sp=170;
+  if(f){
+    const dx=(f.P2.x-f.P1.x)*2, dy=(f.P2.y-f.P1.y)*2;
+    const L=Math.hypot(dx,dy)||1;
+    tg={x:dx/L,y:dy/L};
+    sp=L/f.T;
+  }
+  k.trail=[];
+  const rb={x:tx,y:ty,h:Hh,vx:0,vy:0,vh:0,grav:560,bounce:0.3,damp:0.8,mode:mode,rest:false};
+  if(mode==='net'){
+    // sails into the net, then drops and nestles just behind the line
+    rb.vx=clamp(tg.x*sp*0.5,-240,240);
+    rb.vy=clamp(tg.y*Math.min(sp*0.5,180),-200,-40);
+    rb.vh=-Math.max(70,Hh*0.6);
+    rb.grav=820; rb.bounce=0.22; rb.damp=1.6;
+  } else if(mode==='out'){
+    // carries over the line or past the post, bounces and rolls out of play
+    rb.vx=tg.x*sp*0.8;
+    rb.vy=tg.y*sp*0.8;
+    rb.vh=-Math.max(26,Hh*0.35);
+    rb.grav=560; rb.bounce=0.3; rb.damp=0.5;
+  } else if(mode==='frame'){
+    // post/crossbar: pops back into play and tumbles away
+    rb.vx=-tg.x*sp*0.5;
+    rb.vy=-tg.y*sp*0.45+140;
+    rb.vh=120;
+    rb.grav=640; rb.bounce=0.35; rb.damp=1.1;
+  } else if(mode==='wall'){
+    // knocked backwards off the wall: pops up, falls and rolls clear
+    const wd=k.wallDir||{x:0,y:1};
+    rb.vx=-wd.x*sp*0.5;
+    rb.vy=-wd.y*sp*0.5;
+    rb.vh=90;
+    rb.grav=680; rb.bounce=0.3; rb.damp=1.2;
+  } else if(mode==='saved'){
+    // gathered by the keeper: drops from the save point into his gloves
+    rb.fall=0;
+    rb.fromX=tx; rb.fromY=ty; rb.startH=Hh;
+    rb.landX=k.keeper?clamp(k.keeper.x,292,668):tx; rb.landY=230;
+  } else {
+    // a cross nobody attacks: small dribble away from goal
+    rb.vh=0; rb.grav=0;
+    rb.vy=55; rb.damp=1.5;
+  }
+  k.resultBall=rb;
 }
 function updateResult(dt){
   const k=K.kick;
   if(k.netRipples.length)k.netRipples.forEach(r=>r.t+=dt);
-  if(k.resultX!==undefined&&k.ballVel){
-    k.fadetime+=dt;
-    const damp=Math.pow(0.2,dt);
-    k.ballVel.x*=damp; k.ballVel.y*=damp;
-    k.resultX+=k.ballVel.x*dt; k.resultY+=k.ballVel.y*dt;
+  const rb=k.resultBall;
+  if(rb&&!rb.rest){
+    if(rb.mode==='saved'){
+      rb.fall+=dt/0.28;
+      const e=Math.min(rb.fall,1);
+      rb.h=rb.startH*(1-e);
+      rb.x=rb.fromX+(rb.landX-rb.fromX)*e;
+      rb.y=rb.fromY+(rb.landY-rb.fromY)*e;
+      if(rb.fall>=1){ rb.rest=true; rb.h=0; rb.vx=0; rb.vy=0; rb.vh=0; }
+    } else {
+      k.ballSpin+=dt*8; // keeps the rolling ball spinning
+      rb.h+=rb.vh*dt; rb.vh-=rb.grav*dt;
+      rb.x+=rb.vx*dt; rb.y+=rb.vy*dt;
+      if(rb.h<=0){
+        rb.h=0;
+        if(rb.mode==='net'){ rb.vh=0; rb.vx*=0.35; rb.vy*=0.35; }
+        else if(rb.bounce>0&&rb.vh<-45){ rb.vh=-rb.vh*rb.bounce; rb.vx*=0.75; rb.vy*=0.75; }
+        else rb.vh=0;
+      }
+      const fr=Math.exp(-(rb.damp||0)*dt);
+      rb.vx*=fr; rb.vy*=fr;
+      if(rb.mode==='net'){
+        // held by the posts, the netting and the turf just behind the line
+        rb.x=clamp(rb.x,302,658);
+        if(rb.y<212){ rb.y=212; rb.vy=0; }
+        if(rb.h===0)rb.vy+=((216-rb.y)*1.4-rb.vy)*Math.min(1,dt*3);
+      }
+      if(rb.h<=0&&rb.vx*rb.vx+rb.vy*rb.vy+rb.vh*rb.vh<42){
+        rb.rest=true; rb.vx=0; rb.vy=0; rb.vh=0; rb.h=0;
+      }
+    }
   }
   if(k.msgT<=0&&k.result&&k.result.type){
     k.msgT=-1;
@@ -1821,7 +1920,7 @@ function resolveCross(){
   const k=K.kick;
   const tx=k.flight.target.x, ty=k.flight.target.y;
   const keep=k.keeper;
-  if(ty<272 && Math.abs(tx-keep.x)<65){ sfx.hit(); addShake(0.25); spawnImpact(tx,ty,true); showMsg('Keeper claims it!',false,1.9); crossEndMiss('Keeper claims it!'); return; }
+  if(ty<272 && Math.abs(tx-keep.x)<65){ sfx.hit(); addShake(0.25); spawnImpact(tx,ty,true); showMsg('Keeper claims it!',false,1.9); crossEndMiss('Keeper claims it!','saved',{x:clamp(keep.x,292,668),y:230}); return; }
   let at=null,ad=1e9;
   for(const a of k.boxPlayers){ const d=dist(tx,ty,a.x,a.y); if(d<ad){ad=d;at=a;} }
   const dm=at?dist(tx,ty,at.marker.x,at.marker.y):999;
@@ -1831,10 +1930,13 @@ function resolveCross(){
   if(dm<60){ showMsg('Headed clear by a defender!',false,1.9); crossEndMiss('Headed clear by a defender!'); }
   else { showMsg('Nobody got on the end of it!',false,1.9); crossEndMiss('Nobody got on the end of it!'); }
 }
-function crossEndMiss(label){
+function crossEndMiss(label,mode,start){
   const k=K.kick;
-  k.phase='result'; k.result={type:'miss',label}; registerShot(); sfx.ooh(); k.ballFade=true;
-  k.ballGround={x:k.flight.target.x,y:k.flight.target.y}; k.ballHeight=0;
+  k.phase='result'; k.result={type:'miss',label}; registerShot(); sfx.ooh();
+  const sx=(start&&start.x!==undefined)?start.x:k.flight.target.x;
+  const sy=(start&&start.y!==undefined)?start.y:k.flight.target.y;
+  k.resultX=sx; k.resultY=sy;
+  beginResultBall(mode||'roll',{x:sx,y:sy});
 }
 function startHeader(at){
   const k=K.kick;
@@ -1881,7 +1983,10 @@ function endRound(){
    ========================================================= */
 function ballScreenPos(){
   const k=K.kick;
-  if(k.phase==='result'&&k.resultX!==undefined) return {x:k.resultX,y:k.resultY,shadowY:230,gy:230};
+  if(k.phase==='result'&&k.resultBall){
+    const rb=k.resultBall;
+    return {x:rb.x,y:rb.y-rb.h*kk(rb.y),shadowY:rb.y,gy:rb.y};
+  }
   const gx=k.ballGround?k.ballGround.x:k.ball.x;
   const gy=k.ballGround?k.ballGround.y:k.ball.y;
   const h=k.ballHeight||0;
@@ -2024,10 +2129,8 @@ function drawBallThing(){
   c.restore();
   // shadow
   c.save(); c.globalAlpha=.3; c.beginPath(); c.ellipse(p.x,p.shadowY,7*kk(p.gy),2.6*kk(p.gy),0,0,6.28); c.fillStyle='#000'; c.fill(); c.restore();
-  // ball
+  // ball (it keeps moving after the result, so it never freezes mid-air)
   drawBall(c,p.x,p.y,br(p.gy),k.ballSpin||0);
-  // fade after a miss
-  if(k.ballFade){ c.save(); c.globalAlpha=Math.max(0,1-k.fadetime); c.fillStyle='#fff'; c.font='20px Russo One'; c.textAlign='center'; c.restore(); }
 }
 function drawRipple(r){
   const c=K.ctx;
