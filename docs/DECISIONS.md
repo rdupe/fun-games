@@ -104,3 +104,24 @@ For multiple-choice questions the engine always uses `checkChoice` (the tapped c
 
 ## D-025 · Hints can be fill-in-the-blanks sentences · 2026-12-02
 A mistake's `nudge` or `hint` may be fixed text or a function `(question, response) => text`, so hints use the player's own numbers ("Does 4/9 cover the same part of the bar as 2/3?") instead of the lesson's example numbers. This keeps the approved lesson wording: its examples become templates. Games still receive plain finished text, so the game lane is unaffected. If a fill-in fails, the engine falls back to the skill's general hint rather than breaking the game. Backward compatible (fixed text still works), so `schemaVersion` stays 1. Validators, hint ladder and tests updated; the stub needed no change.
+
+## D-026 · Try-again gap: 3 questions · 2026-12-02
+A question missed on its first try comes back after 3 more questions (any skill), so it is the 4th question after the miss. In progress data this is the try-again item's `dueAfter: 3`, counted down by one for every question served.
+
+## D-027 · Try-again queue: at most 10 items per skill · 2026-12-02
+Each skill keeps at most 10 try-again items (progress data already keeps the list per skill). When the list is full, the oldest item drops off to make room. An item leaves the list when it is served; if it's missed again, it goes back on as a new item.
+
+## D-028 · Choosing the next question · 2026-12-02
+In order: (1) the immediate similar retry after a worked example; (2) any due try-again item, oldest first; (3) otherwise about 90% the current skill and 10% review of a mastered skill. With nothing mastered yet, it's always the current skill; with everything mastered, it's always review. Due try-again items always come first so the gap stays exact (the session 5 prompt's "20% try-again" share could never be used once due items come first). The current skill is the first skill in the pack that isn't mastered and whose prerequisites are all mastered.
+
+## D-029 · Missing during review · 2026-12-02
+A mastered skill's review questions use the same `recent` list. 2 first-try misses in a row on review set the skill back to "learning" at its top level, with a fresh `recent` list. One miss changes nothing. No event fires: the game isn't told, so there is no "you lost it" moment (no penalties, CLAUDE.md teaching rules); the skill simply comes back as the current skill.
+
+## D-030 · Each question counts once for mastery: its first answer · 2026-12-02
+Mastery hears about a question once, when it's finished: was the first answer right (`firstTry`, D-021), and which named mistakes were made along the way. Retry and try-again questions count like any other question. Every named mistake is counted in `mistakes`, on any try.
+
+## D-031 · Try-again questions use the skill's current level · 2026-12-02
+A try-again question comes back as a similar question (same skill, new numbers) at the skill's current level, not the level it was missed at, so it matches where the player is now. The stored `level` stays as a record of where it was missed.
+
+## D-032 · The scheduler chooses the seed · 2026-12-02
+`chooseNext` returns `{ skillId, level, source, seed }`: one field more than the session 5 prompt asked for. Choosing the seed is how the scheduler guarantees "never the same question twice in a row" and "new numbers on try-again", and it keeps every run repeatable from one starting seed.

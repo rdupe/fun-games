@@ -233,6 +233,30 @@
  * @property {string | null} lastPlayed  "YYYY-MM-DD", or null if never played.
  */
 
+// ---------- Mastery model (engine/mastery.js) ----------
+// The engine only talks to mastery through this small interface, so a different model
+// (BKT, session 13) can replace the 4-of-5 rule without touching anything else.
+
+/**
+ * @typedef {object} MasteryOutcome  How one finished question went (D-030).
+ * @property {boolean} firstTry  Right on the first attempt (D-021).
+ * @property {string[]} mistakeIds  The named mistakes made on this question, one per wrong answer that had one.
+ */
+
+/**
+ * @typedef {{ name: "levelUp" | "levelDown", skillId: string, from: number, to: number }
+ *   | { name: "mastered", skillId: string }} MasteryEvent  Matches the levelUp, levelDown and mastered events.
+ */
+
+/**
+ * @typedef {object} MasteryModel
+ * @property {string} id  Which model this is, like "four-of-five".
+ * @property {() => SkillProgress} start  The progress for a skill that has never been played.
+ * @property {(state: SkillProgress, outcome: MasteryOutcome, skill: Pick<Skill, "id" | "levels">) =>
+ *   { state: SkillProgress, events: MasteryEvent[] }} record
+ *   Learn from one finished question. Returns new progress and never changes the one it was given.
+ */
+
 // ---------- Validators ----------
 
 /** @typedef {{ ok: boolean, errors: string[] }} ValidationResult  What every validator returns. */
