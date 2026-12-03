@@ -1,0 +1,26 @@
+# Runs the engine tests on GitHub for every push and pull request.
+# A green tick means `npm test` passed. Don't merge a pull request until it's green.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+# This workflow only reads the code; it can't change anything in the repo.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v5
+
+      - name: Install Node 20 (the oldest version we support)
+        uses: actions/setup-node@v5
+        with:
+          node-version: 20
+
+      - name: Run the tests
+        run: npm test
