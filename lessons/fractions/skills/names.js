@@ -19,3 +19,9 @@ export function pieceName(parts, count) {
   const [one, many] = NAMES[parts] ?? [`${parts}th`, `${parts}ths`];
   return count === 1 ? one : many;
 }
+
+/** One piece with "a" or "an" in front: onePiece(6) → "a sixth", onePiece(8) → "an eighth". @param {number} parts */
+export function onePiece(parts) {
+  const name = pieceName(parts, 1);
+  return `${/^[aeio]/.test(name) ? "an" : "a"} ${name}`;
+}
