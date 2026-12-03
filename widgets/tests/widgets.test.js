@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateWidget } from "../../engine/validate.js";
 
-for (const type of ["multiple-choice", "number-entry"]) {
+for (const type of ["multiple-choice", "number-entry", "fraction-bar"]) {
   test(`the ${type} widget follows the Widget contract`, async () => {
     const { default: widget } = await import(`../${type}.js`);
     assert.deepEqual(validateWidget(widget), { ok: true, errors: [] });
