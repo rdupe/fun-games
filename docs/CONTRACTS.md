@@ -89,7 +89,7 @@ export const equivalent = {
 - Multiple-choice questions have exactly one correct choice: the choice whose `value` equals the question's `answer`. Every wrong choice has a `mistakeId`, or `null` if it's a plain distractor.
 - Every choice has a `mistakeId` field: either a key from this skill's `mistakes`, or `null`. Choice ids are unique within a question, and there are at least 2 choices.
 - A skill's `widgets` lists only known widget types (see section 5), and every question uses a widget from its skill's list.
-- `check(question, response)` is required, unless every widget the skill uses is `multiple-choice` (those use the engine's `checkChoice` helper).
+- `check(question, response)` is required, unless every widget the skill uses is `multiple-choice` (those use the engine's `checkChoice` helper). For multiple-choice questions the engine always uses `checkChoice`; a skill's `check()` is only used for other widgets.
 - Prerequisites from the same pack must be skills in that pack. Prerequisites from another pack only need a well-formed id for now; the skill map (`curriculum/`) checks them across packs.
 - Levels are numbered 1, 2, 3… in order, with no gaps.
 - Every mistake has a `label`, a `nudge` and a `hint`. `genericHints` has a `nudge` and a `hint`.

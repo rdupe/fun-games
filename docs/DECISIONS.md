@@ -98,3 +98,6 @@ To be written into CONTRACTS.md, the validators and their tests in session 3.
 
 ## D-023 · The fractions lesson is approved as written, before the player check · 2026-12-02
 `lessons/fractions/LESSON.md` is approved by the parent so session 4 can build the first fractions pack. Its teaching method is still the assumed one (the fraction bar); after the 10-minute check with the player, the lesson is updated and the pack follows. Expectation codes stay "TODO" in the pack until they're confirmed on the official page. Three teaching additions were agreed and written into the lesson: general hints taken from the method's tricks, a "They're the same" choice in comparing questions (with real matching pairs at C3), and words-only worked examples until the fraction-bar widget exists. This builds on D-013.
+
+## D-024 · Multiple-choice answers are always checked with `checkChoice` · 2026-12-02
+For multiple-choice questions the engine always uses `checkChoice` (the tapped choice is right if its value equals the answer, and a wrong choice brings its own mistake tag). A skill's `check()` is only used for typed answers and other widgets, so pack authors only write checking code for those. This clarifies CONTRACTS.md v1 rather than changing it; no `schemaVersion` bump.
