@@ -2,8 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   validateWorld, validateWidget, validateGameStyle,
-  validateQuestion, validatePublicQuestion, validateProgress,
+  validateQuestion, validatePublicQuestion, validateProgress, validatePack,
 } from "../validate.js";
+import * as pack from "./fixtures/pack.js";
 import * as world from "./fixtures/world.js";
 import * as widget from "./fixtures/widget.js";
 import * as gameStyle from "./fixtures/game-style.js";
@@ -18,7 +19,17 @@ const contracts = [
   { name: "question", validate: validateQuestion, examples: question },
   { name: "public question", validate: validatePublicQuestion, examples: publicQuestion },
   { name: "progress", validate: validateProgress, examples: progress },
+  { name: "skill pack", validate: validatePack, examples: pack },
 ];
+
+test("validatePack runs each skill's generator with 5 seeds at every level", () => {
+  const demo = pack.makePack();
+  const original = demo.skills[0].generate;
+  const asked = { 1: 0, 2: 0 };
+  demo.skills[0].generate = (rng, level) => { asked[level] += 1; return original(rng, level); };
+  assert.equal(validatePack(demo).ok, true);
+  assert.ok(asked[1] >= 5 && asked[2] >= 5, `asked for level 1: ${asked[1]}, level 2: ${asked[2]}`);
+});
 
 const junk = [undefined, null, 42, "text", [], {}, { get schemaVersion() { throw new Error("boom"); } }];
 

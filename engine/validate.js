@@ -2,6 +2,7 @@
 // Each returns { ok, errors }, where errors are plain sentences naming the exact spot.
 // They never throw: bad input is reported, not crashed on.
 
+import { createRng } from "./rng.js";
 import { isId, isSkillId, isHexColour, isPlainObject, sameValue, describe, at, createReport } from "./lib/check.js";
 
 /** @typedef {import("./types.js").ValidationResult} ValidationResult */
@@ -64,10 +65,10 @@ function checkText(report, obj, path, key, label) {
   else if (typeof value !== "string" || value.trim() === "") report.add(at(path, key), `must be some text, but got ${describe(value)}`);
 }
 
-/** @param {Report} report @param {Obj} obj @param {string} key @param {string} label */
-function checkFunction(report, obj, key, label) {
-  if (obj[key] === undefined) missing(report, "", key, label);
-  else if (typeof obj[key] !== "function") report.add(key, `must be a function, but got ${describe(obj[key])}`);
+/** @param {Report} report @param {Obj} obj @param {string} path @param {string} key @param {string} label */
+function checkFunction(report, obj, path, key, label) {
+  if (obj[key] === undefined) missing(report, path, key, label);
+  else if (typeof obj[key] !== "function") report.add(at(path, key), `must be a function, but got ${describe(obj[key])}`);
 }
 
 /** A whole number of at least `min`. @param {Report} report @param {Obj} obj @param {string} path @param {string} key @param {string} label @param {number} min */
@@ -100,6 +101,171 @@ function show(value) {
 function checkWidgetType(report, value, path) {
   if (!KNOWN_WIDGETS.includes(/** @type {any} */ (value))) {
     report.add(path, `must be one of the known widget types (${KNOWN_WIDGETS.join(", ")}), but got ${describe(value)}`);
+  }
+}
+
+// ---------- 1. Skill pack ----------
+
+const SEEDS_PER_LEVEL = 5;
+
+export const validatePack = validator("The pack", (pack, report, label) => {
+  checkSchemaVersion(report, pack, label);
+  checkId(report, pack, "", "id", label, "fractions");
+  checkText(report, pack, "", "title", label);
+  checkWhole(report, pack, "", "grade", label, 1);
+  checkText(report, pack, "", "lesson", label);
+
+  const skills = pack.skills;
+  if (skills === undefined) return missing(report, "", "skills", label);
+  if (!Array.isArray(skills)) return report.add("skills", `must be a list of skills, but got ${describe(skills)}`);
+  if (skills.length === 0) report.add("skills", "needs at least one skill");
+  const prefix = isId(pack.id) ? `${pack.id}.` : null;
+  const skillIds = skills.map((skill) => (isPlainObject(skill) ? skill.id : undefined));
+  const seen = new Set();
+  skills.forEach((skill, i) => {
+    const path = at("skills", i);
+    if (!isPlainObject(skill)) return report.add(path, `must be an object, but got ${describe(skill)}`);
+    checkSkillId(report, skill, path, "id", label);
+    if (prefix && isSkillId(skill.id) && !skill.id.startsWith(prefix)) {
+      report.add(at(path, "id"), `must start with the pack id "${prefix}" (like "${prefix}add"), but got ${describe(skill.id)}`);
+    }
+    if (seen.has(skill.id)) report.add(at(path, "id"), `is "${skill.id}", which another skill already uses; skill ids must be unique`);
+    seen.add(skill.id);
+    checkSkill(report, skill, path, label, prefix, skillIds);
+  });
+});
+
+/** @param {Report} report @param {Obj} skill @param {string} path @param {string} label @param {string | null} prefix @param {unknown[]} skillIds */
+function checkSkill(report, skill, path, label, prefix, skillIds) {
+  checkText(report, skill, path, "title", label);
+  checkText(report, skill, path, "practises", label);
+
+  const curriculum = skill.curriculum;
+  if (curriculum === undefined) missing(report, path, "curriculum", label);
+  else if (!isPlainObject(curriculum)) report.add(at(path, "curriculum"), `must be an object, but got ${describe(curriculum)}`);
+  else for (const key of ["code", "summary", "url"]) checkText(report, curriculum, at(path, "curriculum"), key, label);
+
+  const prereqs = skill.prerequisites;
+  if (prereqs === undefined) missing(report, path, "prerequisites", label);
+  else if (!Array.isArray(prereqs)) report.add(at(path, "prerequisites"), `must be a list of skill ids, but got ${describe(prereqs)}`);
+  else {
+    prereqs.forEach((id, i) => {
+      const p = at(at(path, "prerequisites"), i);
+      if (!isSkillId(id)) report.add(p, `must be a skill id like "fractions.equivalent", but got ${describe(id)}`);
+      else if (prefix && id.startsWith(prefix) && !skillIds.includes(id)) report.add(p, `is "${id}", which isn't a skill in this pack`);
+    });
+  }
+
+  const levelsOk = checkLevels(report, skill, path, label);
+
+  const widgets = skill.widgets;
+  if (widgets === undefined) missing(report, path, "widgets", label);
+  else if (!Array.isArray(widgets)) report.add(at(path, "widgets"), `must be a list of widget types, but got ${describe(widgets)}`);
+  else {
+    if (widgets.length === 0) report.add(at(path, "widgets"), "needs at least one widget type");
+    widgets.forEach((type, i) => checkWidgetType(report, type, at(at(path, "widgets"), i)));
+    const typeIn = widgets.filter((type) => type !== "multiple-choice");
+    if (skill.check === undefined && typeIn.length > 0) {
+      report.add(path, `needs a check() function, because it uses ${typeIn.join(", ")} (only multiple-choice skills can leave it out)`);
+    }
+  }
+  if (skill.check !== undefined) checkFunction(report, skill, path, "check", label);
+  checkFunction(report, skill, path, "generate", label);
+  checkFunction(report, skill, path, "workedExample", label);
+
+  const mistakes = skill.mistakes;
+  if (mistakes === undefined) missing(report, path, "mistakes", label);
+  else if (!isPlainObject(mistakes)) report.add(at(path, "mistakes"), `must be an object keyed by mistake id, but got ${describe(mistakes)}`);
+  else {
+    for (const [id, mistake] of Object.entries(mistakes)) {
+      const p = at(at(path, "mistakes"), id);
+      if (!isId(id)) report.add(p, `is not a mistake id like "same-numerator"`);
+      if (!isPlainObject(mistake)) { report.add(p, `must be an object, but got ${describe(mistake)}`); continue; }
+      for (const key of ["label", "nudge", "hint"]) checkText(report, mistake, p, key, label);
+    }
+  }
+
+  const generic = skill.genericHints;
+  if (generic === undefined) missing(report, path, "genericHints", label);
+  else if (!isPlainObject(generic)) report.add(at(path, "genericHints"), `must be an object, but got ${describe(generic)}`);
+  else for (const key of ["nudge", "hint"]) checkText(report, generic, at(path, "genericHints"), key, label);
+
+  if (levelsOk && typeof skill.generate === "function") checkGenerated(report, skill, path, label);
+}
+
+/** Levels must be numbered 1, 2, 3… Returns true when they're all fine. @param {Report} report @param {Obj} skill @param {string} path @param {string} label */
+function checkLevels(report, skill, path, label) {
+  const levels = skill.levels;
+  const where = at(path, "levels");
+  if (levels === undefined) { missing(report, path, "levels", label); return false; }
+  if (!Array.isArray(levels)) { report.add(where, `must be a list of levels, but got ${describe(levels)}`); return false; }
+  if (levels.length === 0) { report.add(where, "needs at least one level"); return false; }
+  let ok = true;
+  levels.forEach((level, i) => {
+    const p = at(where, i);
+    if (!isPlainObject(level)) { report.add(p, `must be an object, but got ${describe(level)}`); ok = false; return; }
+    if (level.level !== i + 1) { report.add(at(p, "level"), `must be ${i + 1} (levels are numbered 1, 2, 3… in order), but got ${describe(level.level)}`); ok = false; }
+    checkText(report, level, p, "about", label);
+  });
+  return ok;
+}
+
+/**
+ * Run the skill's generate() with 5 seeds at every level and check each question it makes.
+ * Stops at the first bad seed for a level, so one mistake doesn't produce five messages.
+ * @param {Report} report @param {Obj} skill @param {string} path @param {string} label
+ */
+function checkGenerated(report, skill, path, label) {
+  const mistakeIds = isPlainObject(skill.mistakes) ? Object.keys(skill.mistakes) : [];
+  const widgets = Array.isArray(skill.widgets) ? skill.widgets : [];
+  for (let level = 1; level <= skill.levels.length; level++) {
+    for (let seed = 1; seed <= SEEDS_PER_LEVEL; seed++) {
+      const where = `${path}.generate(level ${level}, seed ${seed})`;
+      const found = createReport();
+      const first = runGenerate(skill, level, seed, found, where);
+      if (first.ok) {
+        checkGeneratedQuestion(found, first.question, where, label, skill, level, mistakeIds, widgets);
+        const second = runGenerate(skill, level, seed, found, where);
+        if (second.ok && !sameValue(first.question, second.question)) {
+          found.add(`${path}.generate`, `gave a different question the second time with the same seed (${seed}) at level ${level}; it must get all its randomness from rng`);
+        }
+      }
+      const { errors } = found.result();
+      for (const error of errors) report.add("", error);
+      if (errors.length > 0) break;
+    }
+  }
+}
+
+/** @param {Obj} skill @param {number} level @param {number} seed @param {Report} report @param {string} where */
+function runGenerate(skill, level, seed, report, where) {
+  try {
+    return { ok: true, question: skill.generate(createRng(seed), level) };
+  } catch (error) {
+    report.add(where, `crashed: ${error instanceof Error ? error.message : String(error)}`);
+    return { ok: false, question: undefined };
+  }
+}
+
+/**
+ * @param {Report} report @param {unknown} q @param {string} where @param {string} label @param {Obj} skill
+ * @param {number} level @param {string[]} mistakeIds @param {unknown[]} widgets
+ */
+function checkGeneratedQuestion(report, q, where, label, skill, level, mistakeIds, widgets) {
+  if (!isPlainObject(q)) return report.add(where, `must return a question object, but returned ${describe(q)}`);
+  for (const key of ["id", "seed"]) if (key in q) report.add(at(where, key), "must not be set by generate(); the engine adds it");
+  checkQuestionFields(report, q, where, label, { withIdAndSeed: false });
+  if (isSkillId(q.skillId) && q.skillId !== skill.id) report.add(at(where, "skillId"), `must be "${skill.id}" (this skill), but got ${describe(q.skillId)}`);
+  if (Number.isInteger(q.level) && q.level !== level) report.add(at(where, "level"), `must be ${level} (the level asked for), but got ${describe(q.level)}`);
+  if (KNOWN_WIDGETS.includes(/** @type {any} */ (q.widget)) && !widgets.includes(q.widget)) {
+    report.add(at(where, "widget"), `is "${q.widget}", which isn't in this skill's widgets list (${widgets.join(", ")})`);
+  }
+  if (Array.isArray(q.choices)) {
+    q.choices.forEach((choice, i) => {
+      if (isPlainObject(choice) && isId(choice.mistakeId) && !mistakeIds.includes(choice.mistakeId)) {
+        report.add(at(at(at(where, "choices"), i), "mistakeId"), `is "${choice.mistakeId}", which isn't one of this skill's mistakes (${mistakeIds.join(", ")})`);
+      }
+    });
   }
 }
 
@@ -191,7 +357,7 @@ export const validateWidget = validator("The widget", (widget, report, label) =>
   checkSchemaVersion(report, widget, label);
   if (widget.type === undefined) missing(report, "", "type", label);
   else checkWidgetType(report, widget.type, "type");
-  checkFunction(report, widget, "mount", label);
+  checkFunction(report, widget, "", "mount", label);
 });
 
 // ---------- 6. Game style ----------
@@ -209,7 +375,7 @@ export const validateGameStyle = validator("The game style", (style, report, lab
       if (!widgets.includes(core)) report.add("widgets", `is missing the core widget "${core}" (every game style must support all three)`);
     }
   }
-  checkFunction(report, style, "start", label);
+  checkFunction(report, style, "", "start", label);
 });
 
 // ---------- 7. World ----------
