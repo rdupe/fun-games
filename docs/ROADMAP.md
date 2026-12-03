@@ -24,9 +24,9 @@ One session is about 90 minutes. Session counts are estimates. At one session a 
 **Done when:** `npm test` passes locally and in GitHub Actions, the licence and notice files are committed, nothing in `games/` changed, and the session log has entry 1.
 
 ## Sessions 2–3 · Contracts in code
-- [ ] `engine/types.js`: JSDoc typedefs for all 8 contracts
-- [ ] `engine/validate.js`: validators with clear, kid-readable error messages
-- [ ] Good and bad example files for each contract, with tests
+- [x] `engine/types.js`: JSDoc typedefs for all 8 contracts
+- [x] `engine/validate.js`: validators with clear, kid-readable error messages
+- [x] Good and bad example files for each contract, with tests
 - [ ] Contract tests: shared tests any engine must pass (served questions have no answers, the hint ladder goes in order, events fire)
 - [ ] `engine/stub.js`: a stand-in engine with practice fraction questions that passes the contract tests
 - [ ] A tiny page in `harness/` that clicks through stub questions
