@@ -1,0 +1,11 @@
+# Packages (we use none, but never commit them if they appear)
+node_modules/
+
+# Files the computer makes on its own
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor and log clutter
+*.log
+.vscode/
