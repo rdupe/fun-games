@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022", "DOM"]
+  },
+  "include": [
+    "engine/**/*.js",
+    "lessons/**/*.js",
+    "widgets/**/*.js",
+    "harness/**/*.js",
+    "curriculum/**/*.js",
+    "parent/**/*.js"
+  ],
+  "exclude": ["engine/tests/**", "node_modules"]
+}
