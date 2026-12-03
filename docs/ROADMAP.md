@@ -27,11 +27,12 @@ One session is about 90 minutes. Session counts are estimates. At one session a 
 - [x] `engine/types.js`: JSDoc typedefs for all 8 contracts
 - [x] `engine/validate.js`: validators with clear, kid-readable error messages
 - [x] Good and bad example files for each contract, with tests
-- [ ] Contract tests: shared tests any engine must pass (served questions have no answers, the hint ladder goes in order, events fire)
-- [ ] `engine/stub.js`: a stand-in engine with practice fraction questions that passes the contract tests
-- [ ] A tiny page in `harness/` that clicks through stub questions
+- [x] Contract tests: shared tests any engine must pass (served questions have no answers, the hint ladder goes in order, events fire)
+- [x] `engine/stub.js`: a stand-in engine with practice fraction questions that passes the contract tests
+- [x] A tiny page in `harness/` that clicks through stub questions
 - [ ] Walk my son through the World and Game style contracts
-- [ ] CONTRACTS.md promoted from v0 draft to v1
+- [x] CONTRACTS.md promoted from v0 draft to v1
+- [x] Basic widgets `widgets/multiple-choice.js` and `widgets/number-entry.js` (moved here from sessions 7–8), a local server (`npm run serve`) and a starter game style in `game-styles/_template/`
 
 **Done when:** the validators reject 10+ bad examples with clear messages, the stub passes the contract tests, and the game lane can start building on the stub.
 
@@ -65,7 +66,7 @@ One session is about 90 minutes. Session counts are estimates. At one session a 
 **Done when:** the real engine passes the same contract tests as the stub.
 
 ## Sessions 7–8 · Widgets, harness and the full fractions pack
-- [ ] `widgets/multiple-choice.js`, `number-entry.js`, `fraction-bar.js`
+- [ ] `widgets/fraction-bar.js`, and polish `multiple-choice` and `number-entry` (built in session 3)
 - [ ] `harness/index.html`: a plain quiz page on the real engine
 - [ ] The full fractions pack, with 1,000-seed tests per level
 - [ ] A 10-minute playtest with my son: wrong answers get the right hints

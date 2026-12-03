@@ -70,3 +70,28 @@ No `schemaVersion` bump: nothing uses the contracts yet.
 - `summary()` returns `greatAt` as a list of `{ skillId, title }` and `practiseNext` as a list of `{ skillId, title, mistakeId, label }` (`mistakeId` and `label` are `null` when there's no clear mistake). The engine fills these in kid-readable form so the game never decides anything about teaching. What counts as "great at" is settled in session 6.
 - `createEngine()` takes an optional `now`: a function returning the current time in milliseconds, like `Date.now`. Left out, the engine uses the real clock; tests pass a fake one. This matches the CLAUDE.md rule that time is passed in.
 No `schemaVersion` bump: nothing uses the contracts yet.
+
+## D-019 · Five contract answers from session 2's open questions · 2026-12-02
+1. The CONTRACTS.md example choice "2/2" becomes a plain wrong answer (`mistakeId: null`); real fraction mistakes come from the lesson interview.
+2. A multiple-choice question must have choices (at least 2). Other widgets leave them out.
+3. `lastPlayed` is a real date written YYYY-MM-DD, or `null` when the skill has never been played.
+4. A public question may contain only `id`, `skillId`, `level`, `widget`, `prompt`, `data` and `choices`, and each choice only `id` and `label`. Any other field is rejected. Pack authors still keep answers out of `data`.
+5. Seeds are whole numbers from 0 to 4,294,967,295, so every allowed seed gives its own question sequence.
+To be written into CONTRACTS.md, the validators and their tests in session 3.
+
+## D-020 · Engine behaviour where the contract was silent · 2026-12-02
+1. `next()` before `start()` stops with a clear error.
+2. `answer()` with an unknown question id stops with a clear error naming the id.
+3. `answer()` on a finished question (answered correctly, or after its worked example) stops with a clear error.
+4. Every question `next()` serves counts toward `roundLength`, retries included, so a round always ends.
+5. `roundEnd` fires on the `next()` call that returns `null`.
+6. Passing the top level fires `mastered` (not `levelUp`) and sets the status to "mastered".
+7. `importProgress()` with a broken or wrong code stops with a kid-friendly error and leaves progress untouched.
+8. A store adapter has `load()` (saved progress or `null`) and `save(progress)`; the default is an in-memory store.
+1–3 fail loudly because they are bugs in the game, best caught while building it.
+
+## D-021 · `firstTry` means "right on the first attempt" · 2026-12-02
+`firstTry` is true only when the answer is correct on the first attempt; every wrong answer, and every correct answer after a hint, has `firstTry: false`. This matches the existing CONTRACTS.md example, and it's what games celebrate and what mastery counts. `hint.level` already tells a game how many tries a question has taken.
+
+## D-022 · Contracts v1 · 2026-12-02
+`docs/CONTRACTS.md` moves from the v0 draft to v1. v1 holds the eight contracts (D-005) plus everything agreed since: the clarifications in D-017, the round summary and clock in D-018, the five answers in D-019, the engine behaviours in D-020, `firstTry` in D-021, and two widget behaviours agreed in session 3 (the widget shows the prompt; it locks itself after an answer until the game calls `unlock()`). `schemaVersion` stays 1, because nothing was saved under the draft. From now on every change follows the change process. (The session 3 prompt called this D-016, which was already taken.)

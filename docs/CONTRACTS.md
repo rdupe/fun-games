@@ -1,6 +1,6 @@
-# Contracts (v0 draft)
+# Contracts (v1)
 
-> **Status: DRAFT.** Sessions 2–3 turn this into code (`engine/types.js`, `engine/validate.js`, `engine/stub.js`) and finalise it as v1. After that, changes follow the change process at the bottom of this file.
+> **Status: v1**, agreed 2026-12-02 (D-022). `engine/types.js` and `engine/validate.js` put these rules into code, and `engine/stub.js` and the real engine must pass the same contract tests (`engine/tests/contract/`). Any change follows the change process at the bottom of this file.
 
 Contracts are the agreed shapes that let the engine, the skill packs, the widgets, my son's game styles and his worlds be built separately and still fit together.
 
@@ -117,16 +117,20 @@ export const equivalent = {
   choices: [                             // multiple-choice only
     { id: "a", label: "2/4", value: { n: 2, d: 4 }, mistakeId: null },
     { id: "b", label: "1/4", value: { n: 1, d: 4 }, mistakeId: "same-numerator" },
-    { id: "c", label: "2/2", value: { n: 2, d: 2 }, mistakeId: "doubled-top-only" },
+    { id: "c", label: "2/2", value: { n: 2, d: 2 }, mistakeId: null },   // a plain wrong answer
   ],
 }
 ```
+
+A multiple-choice question must have `choices` (at least 2); other widgets leave them out. Seeds are whole numbers from 0 to 4,294,967,295, so every seed gives its own question.
 
 **Public question** (what games and widgets get): the same object, minus `answer`, minus each choice's `value` and `mistakeId`, and minus `seed`.
 
 ```js
 { id, skillId, level, widget, prompt, data, choices: [{ id, label }] }
 ```
+
+Only these fields are allowed: a public question with any other field is rejected, and each choice may only have `id` and `label`. `data` is free-form, so pack authors must keep answers out of it.
 
 **Response** (what the widget sends back): a choice `id` for multiple choice, or the entered value for other widgets.
 
@@ -151,6 +155,8 @@ Returned by `engine.answer(questionId, response)`:
   progress: { skillId: "fractions.equivalent", level: 1, status: "learning", recent: [true, false] },
 }
 ```
+
+**`firstTry`** is true only when the answer is correct on the first attempt. Every wrong answer, and every correct answer after a hint, has `firstTry: false`.
 
 **Hint ladder:** 1st miss → `nudge` (mistake-specific if known) · 2nd miss → `hint` · 3rd miss → `worked`, and `next` becomes `retry-similar`. The engine then serves a similar question (same skill and level, new seed) and adds the missed one to the try-again queue.
 
@@ -188,6 +194,15 @@ engine.importProgress(code);
 | `levelUp` / `levelDown` | the level changes | `{ skillId, from, to }` |
 | `mastered` | the top level is passed | `{ skillId }` |
 | `roundEnd` | the round is over | `{ summary }` |
+
+**Engine rules**
+- Calling the engine the wrong way stops with a clear error, because it's a bug in the game: `next()` before `start()`, `answer()` with an unknown question id, or `answer()` on a question that's finished (answered correctly, or after its worked example).
+- Every question `next()` serves counts toward `roundLength`, retries included, so a round always ends.
+- `roundEnd` fires on the `next()` call that returns `null`.
+- Passing the top level fires `mastered` (not `levelUp`), and the skill's status becomes `"mastered"`.
+- `importProgress()` with a broken or wrong code stops with a kid-friendly error and leaves existing progress untouched.
+
+**Store adapter** (the `store` passed to `createEngine`): an object with `load()`, which returns the saved progress data or `null` if there's none, and `save(progress)`, which saves it. The engine uses an in-memory store if none is given; the browser's localStorage store has the same shape.
 
 **Round summary** (from `engine.summary()` and the `roundEnd` event). The engine decides what goes in it; the game only shows it:
 
@@ -231,6 +246,8 @@ export default {
 ```
 
 **Rules for widgets:** they work with keyboard and touch, fit any slot of at least 320 × 200, use text of at least 18 px, have no timers, and give every button an accessible label. Core widgets: `multiple-choice`, `number-entry`, `fraction-bar`. Later: `number-line`, `bar-model`.
+
+The widget shows the question's `prompt`, so the game doesn't repeat it. After it calls `onAnswer`, the widget locks itself, so a double tap can't answer twice; the game calls `unlock()` when the player should try again.
 
 **Known widget types** are exactly these five. A widget, skill or game style naming any other type is rejected. Adding a new type means adding it here first (change process).
 
@@ -305,7 +322,7 @@ Stored by the engine through the storage adapter under one key (`arcade.progress
           recent: [true, true, false, true, true],  // last 5 first-try results at this level
           tryAgain: [{ seed: 123, level: 2, dueAfter: 3 }],   // comes back after 3 more questions
           mistakes: { "same-numerator": 4 },      // counts, for the parent view
-          lastPlayed: "2026-12-05",
+          lastPlayed: "2026-12-05",               // YYYY-MM-DD, or null if never played
         },
       },
     },

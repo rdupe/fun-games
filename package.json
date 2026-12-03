@@ -4,7 +4,8 @@
   "description": "Browser math games for Ontario Grade 5/6, with a learning engine that does the teaching.",
   "type": "module",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "serve": "node scripts/serve.js"
   },
   "engines": {
     "node": ">=20"

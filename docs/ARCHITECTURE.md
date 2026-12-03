@@ -51,6 +51,7 @@ fun-games/
 │   ├── store.js               progress data, versions, migrations, export code
 │   ├── validate.js            checks packs, questions, worlds, game styles and progress against CONTRACTS.md
 │   ├── stub.js                stand-in engine with practice questions, for the game lane
+│   ├── practice-pack.js       the stub's practice fraction questions ("[practice]" hints)
 │   ├── lib/                   small shared helpers (fractions, number formatting)
 │   ├── adapters/              browser-only code (localStorage); passed into the engine
 │   └── tests/                 one test file per module, plus sim/ (simulated players)
@@ -59,8 +60,9 @@ fun-games/
 ├── harness/                   plain quiz page for testing the engine with no game
 ├── curriculum/                Grade 5/6 skill map: codes, own-words summaries, links, prerequisites
 ├── parent/                    parent progress view (later)
-├── game-styles/<name>/        son's game styles
+├── game-styles/<name>/        son's game styles (start from game-styles/_template/)
 ├── worlds/<name>/             son's worlds (world.json, sprites, sounds, CREDITS.md)
+├── scripts/serve.js           local web server: npm run serve
 └── games/                     older single-file games (unchanged)
 ```
 

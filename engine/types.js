@@ -58,7 +58,7 @@
 /**
  * @typedef {object} Question  The full question, kept inside the engine.
  * @property {string} id  Added by the engine.
- * @property {number} seed  Added by the engine; replays this exact question.
+ * @property {number} seed  Added by the engine; replays this exact question. A whole number from 0 to 4,294,967,295.
  * @property {string} skillId
  * @property {number} level
  * @property {WidgetType} widget
@@ -104,7 +104,7 @@
 /**
  * @typedef {object} AnswerResult  Returned by engine.answer().
  * @property {boolean} correct
- * @property {boolean} firstTry  Only first-try answers count toward mastery.
+ * @property {boolean} firstTry  True only when correct on the first attempt (D-021).
  * @property {string | null} mistakeId  Null if correct or not recognised.
  * @property {Hint | null} hint  Null when correct.
  * @property {"same-question" | "retry-similar" | "next-question"} next
@@ -128,9 +128,15 @@
 /**
  * @typedef {object} EngineOptions  What createEngine() takes.
  * @property {SkillPack[]} packs
- * @property {object} store  Storage adapter (memory or localStorage); its shape is set in session 6.
+ * @property {Store} [store]  Where progress is saved. Optional: an in-memory store if left out.
  * @property {number} seed  Starting seed for the engine's random numbers.
  * @property {() => number} [now]  Current time in milliseconds, like Date.now. Optional: the real clock if left out.
+ */
+
+/**
+ * @typedef {object} Store  A storage adapter: memory for tests, localStorage in the browser.
+ * @property {() => Progress | null} load  The saved progress, or null if there's none.
+ * @property {(progress: Progress) => void} save
  */
 
 /**
@@ -224,7 +230,7 @@
  * @property {boolean[]} recent  Last 5 first-try results at this level (at most 5).
  * @property {{ seed: number, level: number, dueAfter: number }[]} tryAgain  Missed questions to bring back.
  * @property {Object<string, number>} mistakes  Counts per mistake id, for the parent view.
- * @property {string} lastPlayed  "YYYY-MM-DD".
+ * @property {string | null} lastPlayed  "YYYY-MM-DD", or null if never played.
  */
 
 // ---------- Validators ----------

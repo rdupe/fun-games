@@ -71,12 +71,19 @@ function checkFunction(report, obj, path, key, label) {
   else if (typeof obj[key] !== "function") report.add(at(path, key), `must be a function, but got ${describe(obj[key])}`);
 }
 
-/** A whole number of at least `min`. @param {Report} report @param {Obj} obj @param {string} path @param {string} key @param {string} label @param {number} min */
-function checkWhole(report, obj, path, key, label, min) {
+/** The biggest seed the random generator tells apart (D-019). */
+const MAX_SEED = 4294967295;
+
+/**
+ * A whole number from `min` to `max`.
+ * @param {Report} report @param {Obj} obj @param {string} path @param {string} key @param {string} label
+ * @param {number} min @param {number} [max]
+ */
+function checkWhole(report, obj, path, key, label, min, max = Infinity) {
   const value = obj[key];
   if (value === undefined) missing(report, path, key, label);
-  else if (!Number.isInteger(value) || value < min) {
-    const range = min === -Infinity ? "a whole number" : `a whole number from ${min} up`;
+  else if (!Number.isInteger(value) || value < min || value > max) {
+    const range = max === Infinity ? `a whole number from ${min} up` : `a whole number from ${min.toLocaleString("en-US")} to ${max.toLocaleString("en-US")}`;
     report.add(at(path, key), `must be ${range}, but got ${describe(value)}`);
   }
 }
@@ -280,7 +287,7 @@ function checkGeneratedQuestion(report, q, where, label, skill, level, mistakeId
 function checkQuestionFields(report, q, path, label, { withIdAndSeed }) {
   if (withIdAndSeed) {
     checkText(report, q, path, "id", label);
-    checkWhole(report, q, path, "seed", label, -Infinity);
+    checkWhole(report, q, path, "seed", label, 0, MAX_SEED);
   }
   checkSkillId(report, q, path, "skillId", label);
   checkWhole(report, q, path, "level", label, 1);
@@ -336,6 +343,11 @@ export const validatePublicQuestion = validator("The public question", (q, repor
   else if (!isPlainObject(q.data)) report.add("data", `must be an object, but got ${describe(q.data)}`);
   if ("answer" in q) report.add("answer", "must not be in a public question: games never see answers");
   if ("seed" in q) report.add("seed", "must not be in a public question: a game could use it to rebuild the answer");
+  for (const key of Object.keys(q)) {
+    if (!PUBLIC_FIELDS.includes(key) && key !== "answer" && key !== "seed") {
+      report.add(at("", key), `is not allowed in a public question (allowed: ${PUBLIC_FIELDS.join(", ")})`);
+    }
+  }
 
   const choices = q.choices;
   if (choices === undefined) return;
@@ -345,10 +357,81 @@ export const validatePublicQuestion = validator("The public question", (q, repor
     if (!isPlainObject(choice)) return report.add(p, `must be an object, but got ${describe(choice)}`);
     checkText(report, choice, p, "id", label);
     checkText(report, choice, p, "label", label);
-    for (const secret of ["value", "mistakeId"]) {
-      if (secret in choice) report.add(at(p, secret), "must not be in a public question: it gives the answer away");
+    for (const key of Object.keys(choice)) {
+      if (key === "value" || key === "mistakeId") report.add(at(p, key), "must not be in a public question: it gives the answer away");
+      else if (key !== "id" && key !== "label") report.add(at(p, key), "is not allowed in a public question (a choice may only have id and label)");
     }
   });
+});
+
+/** The only fields a public question may have (D-019). */
+const PUBLIC_FIELDS = ["id", "skillId", "level", "widget", "prompt", "data", "choices"];
+
+// ---------- 3. Answer result and hint ----------
+
+/** Which kind of hint goes with each level of the hint ladder. */
+const HINT_KINDS = /** @type {Record<number, string>} */ ({ 1: "nudge", 2: "hint", 3: "worked" });
+const NEXT_STEPS = ["same-question", "retry-similar", "next-question"];
+
+/** @param {Report} report @param {unknown} hint @param {string} label */
+function checkHint(report, hint, label) {
+  if (!isPlainObject(hint)) return report.add("hint", `must be a hint object, but got ${describe(hint)}`);
+  const expectedKind = HINT_KINDS[hint.level];
+  if (expectedKind === undefined) report.add("hint.level", `must be 1, 2 or 3, but got ${describe(hint.level)}`);
+  else if (hint.kind !== expectedKind) report.add("hint.kind", `must be "${expectedKind}" for a level ${hint.level} hint, but got ${describe(hint.kind)}`);
+  checkText(report, hint, "hint", "text", label);
+  if (hint.kind === "worked") {
+    const steps = hint.steps;
+    if (!Array.isArray(steps) || steps.length === 0 || steps.some((step) => typeof step !== "string" || step.trim() === "")) {
+      report.add("hint.steps", `must be a list of steps (text) for a worked example, but got ${describe(steps)}`);
+    }
+  } else if (hint.steps !== null) {
+    report.add("hint.steps", `must be null unless the hint is a worked example, but got ${describe(hint.steps)}`);
+  }
+}
+
+export const validateAnswerResult = validator("The answer result", (r, report, label) => {
+  for (const key of ["correct", "firstTry"]) {
+    if (r[key] === undefined) missing(report, "", key, label);
+    else if (typeof r[key] !== "boolean") report.add(key, `must be true or false, but got ${describe(r[key])}`);
+  }
+  if (r.firstTry === true && r.correct === false) report.add("firstTry", "can only be true when correct is true (it means right on the first attempt)");
+
+  if (!("mistakeId" in r)) missing(report, "", "mistakeId", label);
+  else if (r.mistakeId !== null && !isId(r.mistakeId)) report.add("mistakeId", `must be a mistake id like "same-numerator", or null, but got ${describe(r.mistakeId)}`);
+  else if (r.correct === true && r.mistakeId !== null) report.add("mistakeId", "must be null when the answer is correct");
+
+  const hint = r.hint;
+  if (!("hint" in r)) missing(report, "", "hint", label);
+  else if (r.correct === true && hint !== null) report.add("hint", "must be null when the answer is correct");
+  else if (r.correct === false && hint === null) report.add("hint", "must be given when the answer is wrong (the hint ladder)");
+  else if (r.correct === false) checkHint(report, hint, label);
+
+  const next = r.next;
+  if (next === undefined) missing(report, "", "next", label);
+  else if (!NEXT_STEPS.includes(next)) report.add("next", `must be "same-question", "retry-similar" or "next-question", but got ${describe(next)}`);
+  else {
+    const level = isPlainObject(hint) ? hint.level : undefined;
+    const [expected, when] =
+      r.correct === true ? ["next-question", "after a correct answer"]
+      : level === 3 ? ["retry-similar", "after the worked example (the third miss)"]
+      : level === 1 || level === 2 ? ["same-question", "after a nudge or hint, so the player can try again"]
+      : [null, ""];
+    if (expected !== null && next !== expected) report.add("next", `must be "${expected}" ${when}, but got ${describe(next)}`);
+  }
+
+  const progress = r.progress;
+  if (progress === undefined) missing(report, "", "progress", label);
+  else if (!isPlainObject(progress)) report.add("progress", `must be an object, but got ${describe(progress)}`);
+  else {
+    checkSkillId(report, progress, "progress", "skillId", label);
+    checkWhole(report, progress, "progress", "level", label, 1);
+    if (!STATUSES.includes(progress.status)) report.add("progress.status", `must be "new", "learning" or "mastered", but got ${describe(progress.status)}`);
+    const recent = progress.recent;
+    if (!Array.isArray(recent) || recent.length > 5 || recent.some((x) => typeof x !== "boolean")) {
+      report.add("progress.recent", `must be a list of up to 5 true/false results, but got ${describe(recent)}`);
+    }
+  }
 });
 
 // ---------- 5. Widget ----------
@@ -468,7 +551,7 @@ function checkSkillProgress(report, s, path, label) {
     tryAgain.forEach((item, i) => {
       const p = at(at(path, "tryAgain"), i);
       if (!isPlainObject(item)) return report.add(p, `must be an object, but got ${describe(item)}`);
-      checkWhole(report, item, p, "seed", label, -Infinity);
+      checkWhole(report, item, p, "seed", label, 0, MAX_SEED);
       checkWhole(report, item, p, "level", label, 1);
       checkWhole(report, item, p, "dueAfter", label, 0);
     });
@@ -485,7 +568,7 @@ function checkSkillProgress(report, s, path, label) {
   }
 
   if (s.lastPlayed === undefined) missing(report, path, "lastPlayed", label);
-  else if (!isDate(s.lastPlayed)) report.add(at(path, "lastPlayed"), `must be a date written YYYY-MM-DD (like "2026-12-05"), but got ${describe(s.lastPlayed)}`);
+  else if (s.lastPlayed !== null && !isDate(s.lastPlayed)) report.add(at(path, "lastPlayed"), `must be a date written YYYY-MM-DD (like "2026-12-05"), or null if never played, but got ${describe(s.lastPlayed)}`);
 }
 
 export const validateProgress = validator("The progress data", (data, report, label) => {

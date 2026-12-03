@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Template Game</title>
+  <style>
+    body { margin: 0; }
+    #problems { margin: 0; padding: 12px 16px; background: #b00020; color: #fff; font: 16px/1.4 system-ui, sans-serif; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <pre id="problems" role="alert" hidden></pre>
+  <main id="game"></main>
+
+  <script type="module">
+    // THE PLAY PAGE: it makes the engine, loads the world, checks everything, and starts the game.
+    // Open it with: npm run serve, then http://localhost:8000/fun-games/game-styles/_template/
+    //
+    // Right now it uses the stand-in engine (practice questions). When the real engine is ready,
+    // the parent will switch the next line to "../../engine/index.js" and pick a real skill.
+    import { createEngine, PRACTICE_SKILL_ID } from "../../engine/stub.js";
+    import multipleChoice from "../../widgets/multiple-choice.js";
+    import numberEntry from "../../widgets/number-entry.js";
+    import { validateGameStyle, validateWorld } from "../../engine/validate.js";
+    import style from "./style.js";
+
+    // Your world. Later: "../../worlds/<your-world>/world.json"
+    const world = await fetch("./sample-world.json").then((response) => response.json());
+
+    // Check the game style and the world follow the contracts, and show any problems at the top.
+    const problems = [
+      ...validateGameStyle(style).errors.map((e) => `Game style: ${e}`),
+      ...validateWorld(world).errors.map((e) => `World: ${e}`),
+    ];
+    if (problems.length > 0) {
+      document.getElementById("problems").textContent = `Something to fix:\n${problems.join("\n")}`;
+      document.getElementById("problems").hidden = false;
+    }
+
+    const engine = createEngine({ seed: Date.now() % 4294967296 });
+    engine.start({ profile: "Player", skillId: PRACTICE_SKILL_ID, roundLength: 10 });
+    style.start({
+      engine,
+      world,
+      widgets: { "multiple-choice": multipleChoice, "number-entry": numberEntry }, // fraction-bar arrives in a later session
+      root: document.getElementById("game"),
+    });
+  </script>
+</body>
+</html>
