@@ -324,6 +324,16 @@ const PLAYERS = [
   ['musiala','Musiala','MUSIALA',42,900,1.4,1.1,false,'#8d5a3b','curly','#141414','none','#111827',['bayern','germany']],
   ['drogba','Drogba','DROGBA',11,850,1.05,1.45,false,'#5c3a24','buzz','#141414','none','#a3e635',['chelsea','ivorycoast']],
   ['griezmann','Griezmann','GRIEZMANN',7,850,1.3,1.2,false,'#e0b48c','sidepart','#3b2a1a','stubble','#facc15',['atletico','france']],
+  ['zico','Zico','ZICO',10,900,1.5,1.1,true,'#d4a073','curly','#1a1210','moustache','#111827',['brazil']],
+  ['garrincha','Garrincha','GARRINCHA',7,950,1.5,1.05,true,'#6b4226','short','#141414','none','#ffffff',['brazil']],
+  ['figo','Figo','FIGO',7,900,1.45,1.1,true,'#c58c64','short','#1a1210','stubble','#ffffff',['realmadrid','barcelona','portugal']],
+  ['best','George Best','GEORGE BEST',7,950,1.45,1.15,true,'#f1c9a8','sidepart','#3b2a1a','none','#111827',['manutd']],
+  ['bergkamp','Bergkamp','BERGKAMP',10,850,1.45,1.1,false,'#f1c9a8','short','#3b2a1a','none','#111827',['arsenal','inter','netherlands']],
+  ['bale','Bale','BALE',11,900,1.35,1.3,false,'#c58c64','sidepart','#2b1d14','stubble','#a3e635',['realmadrid','tottenham']],
+  ['rooney','Rooney','ROONEY',10,850,1.25,1.35,false,'#f6d3b3','short','#2b1d14','stubble','#f97316',['manutd','england']],
+  ['hazard','Hazard','HAZARD',10,800,1.4,1.05,false,'#f1c9a8','short','#c2652a','none','#22d3ee',['chelsea','belgium']],
+  ['sane','San\u00e9','SAN\u00c9',10,750,1.25,1.2,false,'#8d5a3b','short','#141414','none','#22d3ee',['bayern','mancity','germany']],
+  ['torres','Torres','TORRES',9,750,1.15,1.3,false,'#d4a073','ponytail','#4a3220','stubble','#f97316',['atletico','liverpool','chelsea','spain']],
 ];
 
 // Kits: [id, displayName, pattern, c1, c2, shorts, socks]
@@ -1502,12 +1512,22 @@ function buildKicker(){
   k.kicker.start={x:b.x-dir.x*50-38, y:b.y-dir.y*50+12};
   k.kicker.x=k.kicker.start.x; k.kicker.y=k.kicker.start.y;
 }
+/* The better the player you pick, the better the keeper you face. Your Player
+   (curve 1.0 / power 1.0) keeps the keeper exactly the same as always; picking
+   a legend like Messi makes the keeper play like a world-class legend too. */
+function keeperFactor(){
+  const skill=(playerCurve()+playerPower())/2; // 1.0 = your base player
+  return 1+(skill-1)*0.5; // you: 1.0 → legends: about 1.2
+}
 function buildKeeper(){
   const k=K.kick,b=k.ball,wide=k.spot.id.startsWith('wide');
   const side=b.x<480?-1:1;
   const x0=wide?480+side*60:480-side*26;
-  k.keeper={x:x0,startX:x0,noise:gs()*22,guessWrong:Math.random()<0.22,predict:null,reacted:false,
-    diving:false,kAnim:null,wide:wide,
+  const kf=keeperFactor();
+  k.keeper={x:x0,startX:x0,
+    noise:gs()*(22/Math.sqrt(kf)),      // sharper keepers read where the shot is going
+    guessWrong:Math.random()<(0.22/kf), // legends hardly ever guess the wrong way
+    predict:null,reacted:false,diving:false,kAnim:null,wide:wide,factor:kf,
     look:{skin:'#e8c49a',hair:'buzz',hairC:'#141414',beard:'stubble',boots:'#111827',jersey:'#a3e635',j2:'#111827',pat:'solid',shorts:'#111827',socks:'#111827',badge:'off'}};
 }
 function buildBoxPlayers(){
@@ -1749,6 +1769,27 @@ function updateParticles(dt){
 }
 
 /* ---------- keeper AI ---------- */
+function stepDive(dt,keep){
+  // Carries on a dive and makes the keeper FALL to the ground once he reaches
+  // the ball — real physics, so he never freezes mid-air after a save.
+  const a=keep.kAnim; if(!a||a.state==='down')return;
+  if(a.state==='dive'){
+    const prev=a.p;
+    a.p=Math.min(1,a.p+dt/0.6);
+    if(a.p<1)keep.x+=a.dir*260*keep.factor*dt;   // better keepers dive faster
+    a.lift=a.peak*Math.sin(Math.PI*a.p);
+    const tr=a.dir*Math.min(1.5,Math.abs(a.tgt-a.x0)/75);
+    a.rot=lerp(a.rot,tr,Math.min(1,dt*11));
+    if(a.p>=1&&prev<1){ a.state='fall'; a.fallT=0; }
+  } else if(a.state==='fall'){
+    a.fallT+=dt;
+    const s=Math.min(1,a.fallT/0.28);
+    a.lift=Math.max(0,a.lift*(1-s));      // drop down onto the turf
+    const tr=a.dir*1.55;
+    a.rot=lerp(a.rot,tr,Math.min(1,s*14)); // roll onto his side and stay down
+    if(s>=1){ a.state='down'; a.lift=0; a.rot=tr; }
+  }
+}
 function updateKeeper(dt,t,g,h,prevG,f){
   const k=K.kick, keep=k.keeper;
   if(!keep.reacted && t>=0.14 && k.mode!=='cross'){
@@ -1758,28 +1799,37 @@ function updateKeeper(dt,t,g,h,prevG,f){
     if(keep.guessWrong){ const straight=g.x+(dBx/dBy)*(230-g.y); pred=keep.startX+(keep.startX-straight); }
     keep.predict=clamp(pred,285,675);
   }
-  if(keep.diving&&keep.kAnim){
-    const a=keep.kAnim;
-    a.p=Math.min(1,a.p+dt/0.6);
-    if(a.p<1)keep.x+=a.dir*260*dt;
-    a.lift=a.peak*Math.sin(Math.PI*a.p);
-    const tr=a.dir*Math.min(1.5,Math.abs(a.tgt-a.x0)/75);
-    a.rot=lerp(a.rot,tr,Math.min(1,dt*11));
-    return;
-  }
+  if(keep.diving&&keep.kAnim){ stepDive(dt,keep); return; }
   if(k.mode==='cross')return; // keeper does not dive on crosses
   if(!keep.diving){
     if(keep.predict!==null){
-      keep.x=clamp(keep.x+Math.sign(keep.predict-keep.x)*140*dt, keep.startX-80, keep.startX+80);
+      keep.x=clamp(keep.x+Math.sign(keep.predict-keep.x)*140*keep.factor*dt, keep.startX-80, keep.startX+80);
     }
-    if(t>=0.68 && keep.predict!==null){
+    // better keepers react a touch earlier
+    if(t>=0.68/Math.pow(keep.factor,0.7) && keep.predict!==null){
       keep.diving=true;
       const tgt=keep.predict;
       const dir=Math.sign(tgt-keep.x)||(Math.random()<.5?1:-1);
-      const peak=Math.abs(tgt-keep.x)<30?10:Math.min(72,24+f.Hh*0.4+Math.abs(tgt-keep.x)*0.12);
-      keep.kAnim={tgt,dir,x0:keep.x,peak,p:0,rot:0,lift:0};
+      const peak=(Math.abs(tgt-keep.x)<30?10:Math.min(72,24+f.Hh*0.4+Math.abs(tgt-keep.x)*0.12))*Math.sqrt(keep.factor);
+      keep.kAnim={tgt,dir,x0:keep.x,peak,p:0,rot:0,lift:0,state:'dive'};
     }
   }
+}
+function keeperGoesForBall(tx,leap){
+  // When the ball is saved, rattles the woodwork, or a goal goes in, the keeper
+  // dives for it if he isn't already, then settles down onto the ground.
+  const k=K.kick,keep=k.keeper;
+  if(!keep)return;
+  if(keep.kAnim){
+    // Already mid-dive: just make sure he keeps going. If he has already fallen
+    // and is lying down, leave him be.
+    if(keep.kAnim.p<1||keep.kAnim.state==='dive'){ keep.kAnim.state='dive'; keep.diving=true; }
+    return;
+  }
+  keep.diving=true;
+  const dir=tx>=keep.x?1:-1;
+  const distX=Math.abs(tx-keep.x);
+  keep.kAnim={tgt:tx,dir,x0:keep.x,peak:Math.min(64,26+distX*0.16)*(leap||1),p:0,rot:0,lift:0,state:'dive'};
 }
 
 /* ---------- outcomes ---------- */
@@ -1793,32 +1843,50 @@ function finishShot(){
   const tx=f.target.x, ty=f.target.y;
   k.phase='result';
   registerShot();
-  let label;
+  let label, wood=0; // 1 = off the post, 2 = off the crossbar
   if(tx<294||tx>666){ label=(ty<104)?'Over and wide!':'Wide of the post!'; }
   else if(ty<104){ label='Over the bar!'; }
-  else if(Math.abs(tx-300)<6||Math.abs(tx-660)<6){ label='Off the post!'; }
-  else if(Math.abs(ty-110)<6){ label='Off the crossbar!'; }
-  else{
-    const Hh=230-ty, reach=Hh<=70?55:Math.max(14,55-(Hh-70)*0.8);
+  else if(Math.abs(tx-300)<6||Math.abs(tx-660)<6){ wood=1; }
+  else if(Math.abs(ty-110)<6){ wood=2; }
+  if(wood){
+    // BANGER off the woodwork — and every so often it drops in off the post!
+    const skill=(playerCurve()-1)*0.10+(playerPower()-1)*0.16;
+    const dropsIn=(wood===1)?Math.random()<(0.22+skill):Math.random()<(0.08+skill*0.5);
+    if(dropsIn) label=(wood===1)?'POST AND IN! GOAL!':'IN OFF THE CROSSBAR! GOAL!';
+    else label=(wood===1)?'BANGER! Off the post!':'BANGER! Off the crossbar!';
+  }
+  if(!label){
+    const Hh=230-ty;
+    // better keepers stretch further — with your base player it's exactly the same
+    const kf=k.keeper?k.keeper.factor:1;
+    const reach=(Hh<=70?55:Math.max(14,55-(Hh-70)*0.8))*(kf*0.55+0.45);
     if(Math.abs(tx-k.keeper.x)<=reach){ label=f.header?'Header saved!':'Saved by the keeper!'; }
     else label=f.header?'HEADER GOAL!':'GOAL!';
   }
-  const isGoal=label.indexOf('GOAL')>=0;
+  const L=label.toLowerCase();
+  const isGoal=L.indexOf('goal')>=0;
+  const onWood=L.indexOf('post')>=0||L.indexOf('crossbar')>=0;
   k.result={type:isGoal?'goal':'miss', label};
   showMsg(label,isGoal,1.9);
-  if(isGoal){ goalEffect(tx,ty); }
-  else if(label.indexOf('Saved')>=0||label.indexOf('claims')>=0){
-    sfx.hit(); addShake(0.28); spawnImpact(tx,ty,true);
+  if(isGoal){
+    goalEffect(tx,ty);
+    if(onWood){ sfx.hit(); addShake(0.28); spawnImpact(tx,ty,true); } // ping off the frame first
+    keeperGoesForBall(tx,1.15);
   }
-  else if(label.indexOf('post')>=0||label.indexOf('crossbar')>=0){
+  else if(L.indexOf('saved')>=0||L.indexOf('claims')>=0){
+    sfx.hit(); addShake(0.28); spawnImpact(tx,ty,true);
+    keeperGoesForBall(tx,1);
+  }
+  else if(onWood){
     sfx.hit(); addShake(0.22); spawnImpact(tx,ty,false);
+    keeperGoesForBall(tx,0.85);
   }
   else { sfx.ooh(); }
   // Send the ball on its way instead of freezing it where it crossed.
   let mode='out';
   if(isGoal)mode='net';
-  else if(label.indexOf('Saved')>=0)mode='saved';
-  else if(label.indexOf('post')>=0||label.indexOf('crossbar')>=0)mode='frame';
+  else if(L.indexOf('saved')>=0)mode='saved';
+  else if(onWood)mode='frame';
   k.resultX=tx; k.resultY=ty; k.resultGoal=isGoal;
   beginResultBall(mode);
 }
@@ -1910,6 +1978,9 @@ function updateResult(dt){
     // drop finished ripples so the list never grows forever
     k.netRipples=k.netRipples.filter(r=>r.t<=1.25);
   }
+  // The keeper carries on after the outcome: he finishes his dive and falls to
+  // the turf, then stays down until the next kick.
+  if(k.keeper&&k.keeper.kAnim)stepDive(dt,k.keeper);
   const rb=k.resultBall;
   if(rb&&!rb.rest){
     if(rb.mode==='claim'){
