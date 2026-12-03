@@ -220,7 +220,7 @@ engine.problems();                       // [] or things that went wrong, like {
   practiseNext: [
     { skillId: "fractions.compare", title: "Comparing fractions",
       mistakeId: "compared-tops-only", label: "Compared numerators when the pieces are different sizes",   // both null if no clear mistake
-      text: "Keep practising deciding which of two fractions is bigger. Watch out for: compared numerators when the pieces are different sizes." },
+      text: "Keep practising deciding which of two fractions is bigger. Watch out: sometimes you compared numerators when the pieces are different sizes." },
   ],
   questions: 10,
   firstTryCorrect: 7,
