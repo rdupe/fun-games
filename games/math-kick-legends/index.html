@@ -287,6 +287,7 @@ const BLOCKS = [
 // Player list: [id, name, backName, num, price, curve, power, legend, look..., kits[]]
 const PLAYERS = [
   ['you','Your Player','ME',8,0,1.0,1.0,false,'#c58c64','short','#2b1d14','none','#f97316',[]],
+  ['daa','Daa','DAA',10,100,10,100,false,'#f1c9a8','mohawk','#3b82f6','none','#22d3ee',[]],
   ['neymar','Neymar Jr.','NEYMAR JR',10,400,1.15,1.08,false,'#c58c64','mohawk','#3a2516','goatee','#ff4d6d',['barcelona','psg','brazil','santos']],
   ['mbappe','Mbapp\u00e9','MBAPP\u00c9',10,500,1.05,1.25,false,'#7a4a2f','bald','#111111','none','#facc15',['realmadrid','psg','france','monaco']],
   ['haaland','Haaland','HAALAND',9,500,0.95,1.32,false,'#f1c9a8','ponytail','#e8c872','stubble','#a3e635',['mancity','dortmund','norway']],
@@ -1514,10 +1515,12 @@ function buildKicker(){
 }
 /* The better the player you pick, the better the keeper you face. Your Player
    (curve 1.0 / power 1.0) keeps the keeper exactly the same as always; picking
-   a legend like Messi makes the keeper play like a world-class legend too. */
+   a legend like Messi makes the keeper play like a world-class legend too.
+   The skill is capped so silly-high players (like Daa!) don't face an
+   unbeatable, teleporting keeper — you still get a fair game. */
 function keeperFactor(){
-  const skill=(playerCurve()+playerPower())/2; // 1.0 = your base player
-  return 1+(skill-1)*0.5; // you: 1.0 → legends: about 1.2
+  const skill=Math.min((playerCurve()+playerPower())/2,1.5); // 1.0 = your base player
+  return 1+(skill-1)*0.5; // you: 1.0 → legends (and Daa): about 1.2
 }
 function buildKeeper(){
   const k=K.kick,b=k.ball,wide=k.spot.id.startsWith('wide');
@@ -1619,7 +1622,9 @@ function startShot(){
   tx+=gs()*err*70; ty+=gs()*err*40; ty=Math.min(ty,230);
   const off=curveFromPath();
   const distg=dist(b.x,b.y,tx,230);
-  const T=(0.55+distg/620)/playerPower();
+  // Cap power so even a 100-power player (Daa!) gets a rocket shot that is
+  // still visible on screen instead of teleporting into the net.
+  const T=(0.55+distg/620)/Math.min(playerPower(),2.6);
   const Hh=230-ty;
   const low=e.y>230;
   const L=low?12:Math.min(78,42+Hh*0.3);
@@ -1647,7 +1652,7 @@ function startCross(){
   const perp=perpVec(b,{x:tx,y:ty});
   const P1={x:(b.x+tx)/2+perp.x*off, y:(b.y+ty)/2+perp.y*off};
   k.mode='cross';
-  k.flight={P0:{x:b.x,y:b.y},P1,P2:{x:tx,y:ty},T:1.25/playerPower(),t:0,h0:0,Hh:86,L:165,target:{x:tx,y:ty},header:false,runup:0.22,prevG:{x:b.x,y:b.y},off:off};
+  k.flight={P0:{x:b.x,y:b.y},P1,P2:{x:tx,y:ty},T:1.25/Math.min(playerPower(),2.6),t:0,h0:0,Hh:86,L:165,target:{x:tx,y:ty},header:false,runup:0.22,prevG:{x:b.x,y:b.y},off:off};
   k.crossTarget={x:tx,y:ty};
   k.phase='runup';
 }
