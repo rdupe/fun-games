@@ -5,10 +5,19 @@ import { compare, parseFraction, sameAmount, toText } from "../../lib/fractions.
 
 /**
  * @param {import("../../types.js").PublicQuestion} q
- * @returns {{ right: string, wrong: string }}
+ * @returns {{ right: unknown, wrong: unknown }}
  */
 export function solveFractions(q) {
   const data = /** @type {any} */ (q.data);
+  if (q.widget === "fraction-bar" && data.mode === "shade") {
+    const n = (data.reference.n * data.parts) / data.reference.d;
+    return { right: { n, d: data.parts }, wrong: { n: n === data.parts ? n - 1 : n + 1, d: data.parts } };
+  }
+  if (q.widget === "fraction-bar") {
+    const order = compare(data.first, data.second);
+    const right = order === 0 ? "same" : order > 0 ? "first" : "second";
+    return { right, wrong: right === "first" ? "second" : "first" };
+  }
   if (q.skillId === "fractions.equivalent" && q.widget === "number-entry") {
     const top = (data.from.n * data.to) / data.from.d;
     return { right: String(top), wrong: String(top + 1) };

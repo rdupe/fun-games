@@ -19,12 +19,26 @@ function assertHintsReadable(question, response, mistakeId, where) {
   }
 }
 
-/** The mistake a wrong pick should show, worked out a different way from the skill. */
-function expectedMistake(q, choice) {
+/** What the player can send, and the fraction (or "same") each one means: choices at C3, bars at C1-C2 (D-044). */
+function options(q) {
   const { first, second } = q.data;
-  if (choice.value === "same") return first.n === first.d - 1 && second.n === second.d - 1 && compare(first, second) !== 0 ? "gap-thinking" : null;
-  const other = choice.id === "a" ? second : first;
-  const picked = choice.value;
+  if (q.widget === "fraction-bar") return [{ response: "first", value: first }, { response: "second", value: second }, { response: "same", value: "same" }];
+  return q.choices.map((c) => ({ response: c.id, value: c.value }));
+}
+
+/** The response that picks this label ("3/8", or "They're the same"). */
+function responseFor(q, label) {
+  if (q.widget === "multiple-choice") return q.choices.find((c) => c.label === label).id;
+  if (label === "They're the same") return "same";
+  return toText(q.data.first) === label ? "first" : "second";
+}
+
+/** The mistake a wrong pick should show, worked out a different way from the skill. */
+function expectedMistake(q, option) {
+  const { first, second } = q.data;
+  if (option.value === "same") return first.n === first.d - 1 && second.n === second.d - 1 && compare(first, second) !== 0 ? "gap-thinking" : null;
+  const other = option.value === first ? second : first;
+  const picked = option.value;
   if (picked.d === other.d) return null; // picked the smaller one with the same pieces
   if (picked.n > other.n) return "compared-tops-only"; // bigger top, but the pieces are smaller
   if (picked.d > other.d) return "bigger-bottom-is-bigger";
@@ -44,10 +58,14 @@ for (const level of [1, 2, 3]) {
       const q = skill.generate(createRng(seed), level);
       const { first, second } = q.data;
       const where = `seed ${seed}: ${q.prompt}`;
-      assert.equal(q.widget, "multiple-choice", where);
       for (const f of [first, second]) assert.ok(DENOMINATORS.includes(f.d) && f.n >= 1 && f.n < f.d, where);
       assert.ok(first.n !== second.n || first.d !== second.d, `${where}: two different fractions`);
-      assert.deepEqual(q.choices.map((c) => c.label), [toText(first), toText(second), "They're the same"], where);
+      if (level < 3) {
+        assert.deepEqual([q.widget, q.data.mode, q.choices], ["fraction-bar", "compare", undefined], `${where}: bars (D-044)`);
+      } else {
+        assert.equal(q.widget, "multiple-choice", where);
+        assert.deepEqual(q.choices.map((c) => c.label), [toText(first), toText(second), "They're the same"], where);
+      }
 
       if (level === 1) assert.equal(first.d, second.d, `${where}: same bottom number`);
       if (level === 2) assert.equal(first.n, second.n, `${where}: same top number`);
@@ -55,21 +73,23 @@ for (const level of [1, 2, 3]) {
 
       // The answer, worked out independently: "same", or the bigger fraction.
       const order = compare(first, second);
-      assert.deepEqual(q.answer, order === 0 ? "same" : order > 0 ? first : second, where);
+      const expected = order === 0 ? "same" : order > 0 ? first : second;
       if (order === 0) kinds.matching++;
       if (order !== 0 && first.n === first.d - 1 && second.n === second.d - 1) kinds.oneAway++;
 
-      for (const c of q.choices) {
-        const result = diagnose(skill, q, c.id);
-        if (result.correct) {
-          assert.deepEqual(c.value, q.answer, where);
-          continue;
-        }
-        assert.equal(result.mistakeId, expectedMistake(q, c), `${where}: picked ${c.label}`);
-        assertHintsReadable(q, c.id, result.mistakeId, `${where}: picked ${c.label}`);
+      const replies = options(q);
+      const rights = replies.filter((o) => diagnose(skill, q, o.response).correct);
+      assert.equal(rights.length, 1, `${where}: exactly one right reply`);
+      assert.deepEqual(rights[0].value, expected, where);
+      for (const o of replies) {
+        if (o === rights[0]) continue;
+        const result = diagnose(skill, q, o.response);
+        const what = `${where}: picked ${o.value === "same" ? "same" : toText(o.value)}`;
+        assert.equal(result.mistakeId, expectedMistake(q, o), what);
+        assertHintsReadable(q, o.response, result.mistakeId, what);
       }
       const steps = skill.workedExample(q);
-      const last = order === 0 ? `So ${toText(first)} = ${toText(second)}. They're the same.` : `So ${toText(q.answer)} > ${toText(order > 0 ? second : first)}.`;
+      const last = order === 0 ? `So ${toText(first)} = ${toText(second)}. They're the same.` : `So ${toText(expected)} > ${toText(order > 0 ? second : first)}.`;
       assert.equal(steps.at(-1), last, where);
       for (const step of steps) assert.ok(!/undefined|NaN|null|\[object/.test(step), `${where}: "${step}"`);
     }
@@ -95,17 +115,17 @@ function lessonQuestion(first, second) {
 
 test("with the lesson's own example numbers, the fill-ins say exactly what the lesson says", () => {
   const unit = lessonQuestion({ n: 1, d: 4 }, { n: 1, d: 8 });
-  const eighth = unit.choices.find((c) => c.label === "1/8");
-  assert.equal(diagnose(skill, unit, eighth.id).mistakeId, "bigger-bottom-is-bigger");
-  assert.equal(hintFor(skill, unit, 1, "bigger-bottom-is-bigger", eighth.id).text, "Would you rather have 1 slice of a pizza cut into 4, or into 8?");
-  assert.equal(hintFor(skill, unit, 2, "bigger-bottom-is-bigger", eighth.id).text, "More pieces, smaller pieces. Eighths are smaller than quarters, so 1/8 < 1/4.");
+  const eighth = responseFor(unit, "1/8");
+  assert.equal(diagnose(skill, unit, eighth).mistakeId, "bigger-bottom-is-bigger");
+  assert.equal(hintFor(skill, unit, 1, "bigger-bottom-is-bigger", eighth).text, "Would you rather have 1 slice of a pizza cut into 4, or into 8?");
+  assert.equal(hintFor(skill, unit, 2, "bigger-bottom-is-bigger", eighth).text, "More pieces, smaller pieces. Eighths are smaller than quarters, so 1/8 < 1/4.");
 
   const tops = lessonQuestion({ n: 2, d: 8 }, { n: 1, d: 2 });
-  const twoEighths = tops.choices.find((c) => c.label === "2/8");
-  assert.equal(diagnose(skill, tops, twoEighths.id).mistakeId, "compared-tops-only");
-  assert.equal(hintFor(skill, tops, 1, "compared-tops-only", twoEighths.id).text, "Are the pieces the same size?");
+  const twoEighths = responseFor(tops, "2/8");
+  assert.equal(diagnose(skill, tops, twoEighths).mistakeId, "compared-tops-only");
+  assert.equal(hintFor(skill, tops, 1, "compared-tops-only", twoEighths).text, "Are the pieces the same size?");
   assert.equal(
-    hintFor(skill, tops, 2, "compared-tops-only", twoEighths.id).text,
+    hintFor(skill, tops, 2, "compared-tops-only", twoEighths).text,
     "Make the pieces the same size first (1/2 = 4/8), or check: is 2/8 more or less than half?",
   );
 
@@ -125,7 +145,7 @@ test("with the lesson's own example numbers, the fill-ins say exactly what the l
 
 test("the pizza nudge uses the player's own slices when the tops are different", () => {
   const q = lessonQuestion({ n: 3, d: 4 }, { n: 1, d: 12 });
-  const twelfth = q.choices.find((c) => c.label === "1/12");
-  assert.equal(diagnose(skill, q, twelfth.id).mistakeId, "bigger-bottom-is-bigger");
-  assert.equal(hintFor(skill, q, 1, "bigger-bottom-is-bigger", twelfth.id).text, "Would you rather have 3 slices of a pizza cut into 4, or 1 slice of a pizza cut into 12?");
+  const twelfth = responseFor(q, "1/12");
+  assert.equal(diagnose(skill, q, twelfth).mistakeId, "bigger-bottom-is-bigger");
+  assert.equal(hintFor(skill, q, 1, "bigger-bottom-is-bigger", twelfth).text, "Would you rather have 3 slices of a pizza cut into 4, or 1 slice of a pizza cut into 12?");
 });

@@ -1,6 +1,7 @@
 // Equivalent fractions (LESSON.md levels E1–E3). Method: cut every piece into the same number of
 // smaller pieces; the shaded amount doesn't change, so the top and bottom are both multiplied by that number.
 // Mistakes, hints and the worked example follow LESSON.md; fill-ins (D-025) use the player's own numbers.
+// E1 is shaded on the fraction bar (D-044): the answer and the response are { n, d }.
 
 import { toText } from "../../../engine/lib/fractions.js";
 import { pieceName } from "./names.js";
@@ -19,15 +20,29 @@ PAIRS[3] = [...PAIRS[1], ...PAIRS[2]];
 /** The fraction we start from, and the matching fraction with the new bottom number. @param {Question} q */
 function parts(q) {
   const from = /** @type {Fraction} */ (q.data.from);
-  const target = /** @type {Fraction} */ (q.widget === "multiple-choice" ? q.answer : { n: q.answer, d: q.data.to });
+  const target = /** @type {Fraction} */ (typeof q.answer === "object" ? q.answer : { n: q.answer, d: q.data.to });
   return { from, target, k: target.d / from.d };
 }
 
 /** The fraction the player gave, or null if it can't be read. @param {Question} q @param {unknown} response */
 function theirs(q, response) {
   if (q.widget === "multiple-choice") return q.choices?.find((c) => c.id === response)?.value ?? null;
+  const top = topOf(q, response);
+  return top === null ? null : { n: top, d: /** @type {number} */ (q.data.to) };
+}
+
+/**
+ * The top number the player gave: the parts they shaded on the bar, or the number they typed. Null if unreadable.
+ * @param {Question} q @param {unknown} response
+ * @returns {number | null}
+ */
+function topOf(q, response) {
+  if (q.widget === "fraction-bar") {
+    const r = /** @type {any} */ (response);
+    return r && Number.isInteger(r.n) && r.d === q.data.to && r.n >= 0 && r.n <= r.d ? r.n : null;
+  }
   const typed = String(response ?? "").trim();
-  return /^\d+$/.test(typed) ? { n: Number(typed), d: /** @type {number} */ (q.data.to) } : null;
+  return /^\d+$/.test(typed) ? Number(typed) : null;
 }
 
 /** @type {Skill} */
@@ -42,18 +57,25 @@ export const equivalent = {
   },
   prerequisites: [],
   levels: [
-    { level: 1, about: "halves, quarters and eighths: type the missing top number" },
+    { level: 1, about: "halves, quarters and eighths: shade the bar to match" },
     { level: 2, about: "thirds, sixths, twelfths, fifths and tenths: type the missing top number" },
     { level: 3, about: "pick the fraction that shows the same amount" },
   ],
-  widgets: ["number-entry", "multiple-choice"],
+  widgets: ["fraction-bar", "number-entry", "multiple-choice"],
 
   generate(rng, level) {
     const [d, newD] = rng.pick(PAIRS[level]);
     const n = rng.int(1, d - 1);
     const k = newD / d;
     const from = { n, d };
-    if (level < 3) {
+    if (level === 1) {
+      return {
+        skillId: "fractions.equivalent", level, widget: "fraction-bar",
+        prompt: `Shade the bar to show the same amount as ${n}/${d}.`,
+        data: { mode: "shade", parts: newD, reference: from, from, to: newD }, answer: { n: n * k, d: newD },
+      };
+    }
+    if (level === 2) {
       return {
         skillId: "fractions.equivalent", level, widget: "number-entry",
         prompt: `Fill in the missing top number: ${n}/${d} = ?/${newD}`,
@@ -75,13 +97,12 @@ export const equivalent = {
     };
   },
 
-  // Typed answers only; multiple choice uses the engine's checkChoice (D-024).
+  // Typed answers and shaded bars; multiple choice uses the engine's checkChoice (D-024).
   check(question, response) {
-    const typed = String(response ?? "").trim();
-    if (!/^\d+$/.test(typed)) return { correct: false, mistakeId: null };
-    const value = Number(typed);
+    const value = topOf(question, response);
+    if (value === null) return { correct: false, mistakeId: null };
     const { from, to } = /** @type {{ from: Fraction, to: number }} */ (question.data);
-    if (value === question.answer) return { correct: true, mistakeId: null };
+    if (value === parts(question).target.n) return { correct: true, mistakeId: null };
     if (value === from.n) return { correct: false, mistakeId: "changed-bottom-only" };
     if (value === from.n + (to - from.d)) return { correct: false, mistakeId: "added-same-number" };
     return { correct: false, mistakeId: null };

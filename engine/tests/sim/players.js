@@ -14,15 +14,24 @@ import { diagnose } from "../../diagnose.js";
 /** @typedef {{ attempt: number, rng: Rng, skill: Skill, n: number }} Turn */
 /** @typedef {{ name: string, answer: (question: Question, turn: Turn) => unknown }} Player */
 
+/** Every reply a fraction bar could send for this question. @param {Question} q @returns {unknown[]} */
+function barReplies(q) {
+  const data = /** @type {any} */ (q.data);
+  if (data.mode === "compare") return ["first", "second", "same"];
+  return Array.from({ length: data.parts + 1 }, (_, n) => ({ n, d: data.parts }));
+}
+
 /** The right answer, as a game would send it. @param {Question} q */
 export function rightAnswer(q) {
   if (q.widget === "multiple-choice") return q.choices?.find((c) => sameValue(c.value, q.answer))?.id;
+  if (q.widget === "fraction-bar") return structuredClone(q.answer);
   return String(q.answer);
 }
 
 /** Some wrong answer. @param {Question} q @param {Rng} rng */
 export function wrongAnswer(q, rng) {
   if (q.widget === "multiple-choice") return rng.pick((q.choices ?? []).filter((c) => !sameValue(c.value, q.answer))).id;
+  if (q.widget === "fraction-bar") return rng.pick(barReplies(q).filter((r) => !sameValue(r, q.answer) && /** @type {any} */ (r).n !== 0));
   return typeof q.answer === "number" ? String(q.answer + 1) : "?";
 }
 
@@ -33,6 +42,7 @@ export function wrongAnswer(q, rng) {
  */
 export function mistakeAnswer(q, skill, mistakeId) {
   if (q.widget === "multiple-choice") return q.choices?.find((c) => c.mistakeId === mistakeId)?.id ?? null;
+  if (q.widget === "fraction-bar") return barReplies(q).find((r) => diagnose(skill, q, r).mistakeId === mistakeId) ?? null;
   for (let n = 0; n <= 200; n++) if (diagnose(skill, q, String(n)).mistakeId === mistakeId) return String(n);
   return null;
 }
