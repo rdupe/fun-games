@@ -14,6 +14,7 @@ export const good = {
           mistakes: { "off-by-one": 4 },
           lastPlayed: "2026-12-05",
         },
+        "demo.subtract": { level: 1, status: "new", recent: [], tryAgain: [], mistakes: {}, lastPlayed: null },
       },
     },
   },

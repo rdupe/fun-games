@@ -78,3 +78,14 @@ No `schemaVersion` bump: nothing uses the contracts yet.
 4. A public question may contain only `id`, `skillId`, `level`, `widget`, `prompt`, `data` and `choices`, and each choice only `id` and `label`. Any other field is rejected. Pack authors still keep answers out of `data`.
 5. Seeds are whole numbers from 0 to 4,294,967,295, so every allowed seed gives its own question sequence.
 To be written into CONTRACTS.md, the validators and their tests in session 3.
+
+## D-020 · Engine behaviour where the contract was silent · 2026-12-02
+1. `next()` before `start()` stops with a clear error.
+2. `answer()` with an unknown question id stops with a clear error naming the id.
+3. `answer()` on a finished question (answered correctly, or after its worked example) stops with a clear error.
+4. Every question `next()` serves counts toward `roundLength`, retries included, so a round always ends.
+5. `roundEnd` fires on the `next()` call that returns `null`.
+6. Passing the top level fires `mastered` (not `levelUp`) and sets the status to "mastered".
+7. `importProgress()` with a broken or wrong code stops with a kid-friendly error and leaves progress untouched.
+8. A store adapter has `load()` (saved progress or `null`) and `save(progress)`; the default is an in-memory store.
+1–3 fail loudly because they are bugs in the game, best caught while building it.

@@ -71,12 +71,19 @@ function checkFunction(report, obj, path, key, label) {
   else if (typeof obj[key] !== "function") report.add(at(path, key), `must be a function, but got ${describe(obj[key])}`);
 }
 
-/** A whole number of at least `min`. @param {Report} report @param {Obj} obj @param {string} path @param {string} key @param {string} label @param {number} min */
-function checkWhole(report, obj, path, key, label, min) {
+/** The biggest seed the random generator tells apart (D-019). */
+const MAX_SEED = 4294967295;
+
+/**
+ * A whole number from `min` to `max`.
+ * @param {Report} report @param {Obj} obj @param {string} path @param {string} key @param {string} label
+ * @param {number} min @param {number} [max]
+ */
+function checkWhole(report, obj, path, key, label, min, max = Infinity) {
   const value = obj[key];
   if (value === undefined) missing(report, path, key, label);
-  else if (!Number.isInteger(value) || value < min) {
-    const range = min === -Infinity ? "a whole number" : `a whole number from ${min} up`;
+  else if (!Number.isInteger(value) || value < min || value > max) {
+    const range = max === Infinity ? `a whole number from ${min} up` : `a whole number from ${min.toLocaleString("en-US")} to ${max.toLocaleString("en-US")}`;
     report.add(at(path, key), `must be ${range}, but got ${describe(value)}`);
   }
 }
@@ -280,7 +287,7 @@ function checkGeneratedQuestion(report, q, where, label, skill, level, mistakeId
 function checkQuestionFields(report, q, path, label, { withIdAndSeed }) {
   if (withIdAndSeed) {
     checkText(report, q, path, "id", label);
-    checkWhole(report, q, path, "seed", label, -Infinity);
+    checkWhole(report, q, path, "seed", label, 0, MAX_SEED);
   }
   checkSkillId(report, q, path, "skillId", label);
   checkWhole(report, q, path, "level", label, 1);
@@ -336,6 +343,11 @@ export const validatePublicQuestion = validator("The public question", (q, repor
   else if (!isPlainObject(q.data)) report.add("data", `must be an object, but got ${describe(q.data)}`);
   if ("answer" in q) report.add("answer", "must not be in a public question: games never see answers");
   if ("seed" in q) report.add("seed", "must not be in a public question: a game could use it to rebuild the answer");
+  for (const key of Object.keys(q)) {
+    if (!PUBLIC_FIELDS.includes(key) && key !== "answer" && key !== "seed") {
+      report.add(at("", key), `is not allowed in a public question (allowed: ${PUBLIC_FIELDS.join(", ")})`);
+    }
+  }
 
   const choices = q.choices;
   if (choices === undefined) return;
@@ -345,11 +357,15 @@ export const validatePublicQuestion = validator("The public question", (q, repor
     if (!isPlainObject(choice)) return report.add(p, `must be an object, but got ${describe(choice)}`);
     checkText(report, choice, p, "id", label);
     checkText(report, choice, p, "label", label);
-    for (const secret of ["value", "mistakeId"]) {
-      if (secret in choice) report.add(at(p, secret), "must not be in a public question: it gives the answer away");
+    for (const key of Object.keys(choice)) {
+      if (key === "value" || key === "mistakeId") report.add(at(p, key), "must not be in a public question: it gives the answer away");
+      else if (key !== "id" && key !== "label") report.add(at(p, key), "is not allowed in a public question (a choice may only have id and label)");
     }
   });
 });
+
+/** The only fields a public question may have (D-019). */
+const PUBLIC_FIELDS = ["id", "skillId", "level", "widget", "prompt", "data", "choices"];
 
 // ---------- 5. Widget ----------
 
@@ -468,7 +484,7 @@ function checkSkillProgress(report, s, path, label) {
     tryAgain.forEach((item, i) => {
       const p = at(at(path, "tryAgain"), i);
       if (!isPlainObject(item)) return report.add(p, `must be an object, but got ${describe(item)}`);
-      checkWhole(report, item, p, "seed", label, -Infinity);
+      checkWhole(report, item, p, "seed", label, 0, MAX_SEED);
       checkWhole(report, item, p, "level", label, 1);
       checkWhole(report, item, p, "dueAfter", label, 0);
     });
@@ -485,7 +501,7 @@ function checkSkillProgress(report, s, path, label) {
   }
 
   if (s.lastPlayed === undefined) missing(report, path, "lastPlayed", label);
-  else if (!isDate(s.lastPlayed)) report.add(at(path, "lastPlayed"), `must be a date written YYYY-MM-DD (like "2026-12-05"), but got ${describe(s.lastPlayed)}`);
+  else if (s.lastPlayed !== null && !isDate(s.lastPlayed)) report.add(at(path, "lastPlayed"), `must be a date written YYYY-MM-DD (like "2026-12-05"), or null if never played, but got ${describe(s.lastPlayed)}`);
 }
 
 export const validateProgress = validator("The progress data", (data, report, label) => {
