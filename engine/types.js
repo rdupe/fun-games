@@ -122,7 +122,14 @@
  *   Returns a function that unsubscribes.
  * @property {() => RoundSummary} summary
  * @property {() => string} exportProgress  A short text code.
- * @property {(code: string) => void} importProgress
+ * @property {(code: string) => void} importProgress  Replaces each profile in the code (D-035).
+ * @property {() => Problem[]} problems  Things that went wrong without stopping the engine, oldest first (D-039).
+ */
+
+/**
+ * @typedef {object} Problem
+ * @property {"listener-error" | "damaged-progress" | "storage-unavailable"} kind
+ * @property {string} message
  */
 
 /**
@@ -137,12 +144,14 @@
  * @typedef {object} Store  A storage adapter: memory for tests, localStorage in the browser.
  * @property {() => Progress | null} load  The saved progress, or null if there's none.
  * @property {(progress: Progress) => void} save
+ * @property {(data: unknown) => void} [backup]  Optional: keep a copy of damaged saved data (D-034).
+ * @property {Problem[]} [problems]  Optional: problems found while setting up the store, added to engine.problems().
  */
 
 /**
  * @typedef {object} RoundSummary  The end-of-round report. The engine fills it; the game only shows it.
- * @property {{ skillId: string, title: string }[]} greatAt
- * @property {{ skillId: string, title: string, mistakeId: string | null, label: string | null }[]} practiseNext
+ * @property {{ skillId: string, title: string, text: string }[]} greatAt  text: a kind sentence to show as it is (D-037).
+ * @property {{ skillId: string, title: string, mistakeId: string | null, label: string | null, text: string }[]} practiseNext
  * @property {number} questions
  * @property {number} firstTryCorrect
  */

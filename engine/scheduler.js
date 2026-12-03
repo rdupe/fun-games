@@ -96,6 +96,22 @@ function freshSeed(rng, skill, level, avoid) {
 }
 
 /**
+ * The skill to practise for `skill`: itself if its prerequisites are mastered, otherwise (following the
+ * chain) the first prerequisite that isn't. Unknown prerequisites are skipped; a loop can't trap it.
+ * @param {Skill} skill @param {Skill[]} skills @param {(id: string) => boolean} isMastered
+ * @param {Set<string>} [seen]
+ * @returns {Skill}
+ */
+function unlocked(skill, skills, isMastered, seen = new Set()) {
+  seen.add(skill.id);
+  for (const id of skill.prerequisites) {
+    const prerequisite = skills.find((s) => s.id === id);
+    if (prerequisite && !isMastered(id) && !seen.has(id)) return unlocked(prerequisite, skills, isMastered, seen);
+  }
+  return skill;
+}
+
+/**
  * Choose the next question.
  * @param {object} input
  * @param {Skill[]} input.skills  The pack's skills, in pack order.
@@ -103,9 +119,11 @@ function freshSeed(rng, skill, level, avoid) {
  * @param {Rng} input.rng
  * @param {{ skillId: string, level: number } | null} [input.retry]  Set after a worked example.
  * @param {Served | null} [input.last]  The question just served, so its numbers aren't repeated.
+ * @param {string | null} [input.focus]  The round's skill (D-038): it becomes the current skill. If it's locked,
+ *   its first prerequisite that isn't mastered is practised instead; if it's mastered, it's reviewed.
  * @returns {Choice | null}  Null if no skill can be offered.
  */
-export function chooseNext({ skills, progress, rng, retry = null, last = null }) {
+export function chooseNext({ skills, progress, rng, retry = null, last = null, focus = null }) {
   const isMastered = (/** @type {string} */ id) => progress[id]?.status === "mastered";
   const levelOf = (/** @type {Skill} */ skill) => progress[skill.id]?.level ?? 1;
   const open = skills.filter((s) => s.prerequisites.every(isMastered));
@@ -122,7 +140,9 @@ export function chooseNext({ skills, progress, rng, retry = null, last = null })
     return { ...choose(skill, levelOf(skill), "try-again", { skillId: skill.id, ...missed }), missed };
   }
 
-  const current = open.find((s) => !isMastered(s.id));
+  const focused = focus ? skills.find((s) => s.id === focus) : undefined;
+  const current = focused ? unlocked(focused, skills, isMastered) : open.find((s) => !isMastered(s.id));
+  if (current && isMastered(current.id)) return choose(current, levelOf(current), "review", null);
   const reviewable = skills.filter((s) => isMastered(s.id));
   if (!current && reviewable.length === 0) return null;
   const review = !current || (reviewable.length > 0 && rng.next() < REVIEW_SHARE);

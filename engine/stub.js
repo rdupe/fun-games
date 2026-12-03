@@ -10,7 +10,11 @@
 import { createRng } from "./rng.js";
 import { buildQuestion, questionId, toPublic } from "./questions.js";
 import { validateProgress, validatePublicQuestion } from "./validate.js";
+import { isNickname } from "./lib/check.js";
+import { createEvents } from "./events.js";
+import { loadProgress } from "./store.js";
 import practicePack, { PRACTICE_SKILL_ID } from "./practice-pack.js";
+import { greatAtText, practiseText } from "./round.js";
 
 export { PRACTICE_SKILL_ID };
 
@@ -53,11 +57,17 @@ function decode(/** @type {string} */ code) {
 /** @param {import("./types.js").EngineOptions} options @returns {import("./types.js").EngineAPI} */
 export function createEngine({ store = memoryStore(), seed, now = Date.now } = /** @type {any} */ ({})) {
   const rng = createRng(typeof seed === "number" ? seed : now());
-  /** @type {Record<string, ((payload: any) => void)[]>} */
-  const listeners = {};
-  const loaded = store.load();
+  /** @type {import("./types.js").Problem[]} */
+  const problems = [...(store.problems ?? [])];
+  const loaded = loadProgress(store); // damaged data is backed up and reported (D-034)
   /** @type {Progress} */
-  let progress = loaded && validateProgress(loaded).ok ? loaded : { schemaVersion: 1, profiles: {} };
+  let progress = loaded.progress;
+  problems.push(...loaded.problems);
+  const events = createEvents((event, error) => {
+    const message = `A "${event}" listener crashed: ${error instanceof Error ? error.message : String(error)}`;
+    problems.push({ kind: "listener-error", message });
+    console.error(message, error);
+  });
 
   /** @type {null | { profile: string, roundLength: number, served: number, firstTryCorrect: number, ended: boolean, mistakes: Record<string, number>, misses: number, retryLevel: number | null }} */
   let round = null;
@@ -65,9 +75,7 @@ export function createEngine({ store = memoryStore(), seed, now = Date.now } = /
   const asked = new Map();
   let counter = 0;
 
-  function emit(/** @type {string} */ event, /** @type {object} */ payload) {
-    for (const handler of [...(listeners[event] ?? [])]) handler(payload);
-  }
+  const emit = events.emit;
 
   /** This profile's progress on the practice skill, created if it's new. @returns {SkillProgress} */
   function skillProgress() {
@@ -78,10 +86,13 @@ export function createEngine({ store = memoryStore(), seed, now = Date.now } = /
   function summary() {
     const title = skill.title;
     const top = Object.entries(round?.mistakes ?? {}).sort((a, b) => b[1] - a[1])[0];
-    const practiseNext = top
-      ? [{ skillId: PRACTICE_SKILL_ID, title, mistakeId: top[0], label: skill.mistakes[top[0]].label }]
-      : round?.misses ? [{ skillId: PRACTICE_SKILL_ID, title, mistakeId: null, label: null }] : [];
-    const greatAt = round && round.served > 0 && round.firstTryCorrect / round.served >= 0.8 ? [{ skillId: PRACTICE_SKILL_ID, title }] : [];
+    const label = top ? skill.mistakes[top[0]].label : null;
+    const practiseNext = top || round?.misses
+      ? [{ skillId: PRACTICE_SKILL_ID, title, mistakeId: top ? top[0] : null, label, text: practiseText(skill, label) }]
+      : [];
+    const greatAt = round && round.served > 0 && round.firstTryCorrect / round.served >= 0.8
+      ? [{ skillId: PRACTICE_SKILL_ID, title, text: greatAtText(skill) }]
+      : [];
     return { greatAt, practiseNext, questions: round?.served ?? 0, firstTryCorrect: round?.firstTryCorrect ?? 0 };
   }
 
@@ -95,6 +106,7 @@ export function createEngine({ store = memoryStore(), seed, now = Date.now } = /
 
   return {
     start({ profile, roundLength }) {
+      if (!isNickname(profile)) throw new Error(`"${profile}" can't be a nickname. Use 1 to 20 letters, numbers or spaces.`);
       round = { profile, roundLength, served: 0, firstTryCorrect: 0, ended: false, mistakes: {}, misses: 0, retryLevel: null };
     },
 
@@ -180,10 +192,7 @@ export function createEngine({ store = memoryStore(), seed, now = Date.now } = /
       };
     },
 
-    on(event, handler) {
-      (listeners[event] ??= []).push(handler);
-      return () => { listeners[event] = listeners[event].filter((h) => h !== handler); };
-    },
+    on: (event, handler) => events.on(event, handler),
 
     summary,
 
@@ -195,8 +204,13 @@ export function createEngine({ store = memoryStore(), seed, now = Date.now } = /
       let data;
       try { data = decode(code); } catch { data = null; }
       if (!data || !validateProgress(data).ok) throw new Error("That code doesn't look right. Check it and try again.");
-      progress = data;
+      // Each profile in the code replaces that profile only; the others stay (D-035).
+      progress = { ...progress, profiles: { ...progress.profiles, ...data.profiles } };
       store.save(progress);
+    },
+
+    problems() {
+      return structuredClone(problems);
     },
   };
 }

@@ -171,3 +171,34 @@ Newest entry at the bottom. `/end-session` adds an entry using this template:
 - `npm run sim` is a fun way to show my son how the engine decides what to ask
 **Next session starts with:** Session 6: createEngine and the event API, events.js, round.js, store.js. The real engine must pass the same contract tests as the stub.
 **Model used:** Claude Opus 5.5
+
+## Session 06 · 2026-12-02 · The engine API
+**Goal:** the real engine: createEngine and the event API, rounds and their summary, and saving and moving progress.
+**Done:**
+- `npm run sim` "learner" pace reviewed: about 3½ rounds of 10 to master equivalent fractions, 5 rounds for both skills. Numbers kept as they are until the playtest
+- Eight decisions (D-033 to D-040): crashing listeners are caught and recorded; damaged or unknown saves are backed up and reported, never wiped silently; importing replaces profiles one at a time; nickname rule; kid sentences in the summary and the "great at" rule; what `start({ skillId })` means; `problems()` and an optional store `backup()`; the `ARC1-` code with a checksum. All additions to CONTRACTS.md v1; `schemaVersion` stays 1
+- `engine/events.js`: on (returns an off switch), off, emit; only the contract's event names; a crashing listener never stops the others
+- `engine/round.js`: round length (default 10), counts, and the summary with a kind `text` sentence per item (no scores)
+- `engine/store.js`: load, migrate (one step per future version) and check saved progress; backups and reports for damaged data; the `ARC1-` code (typos, cut-off and wrong codes caught); import per profile
+- `engine/adapters/memory.js` and `engine/adapters/local-storage.js` (the only engine file that touches browser storage; falls back to memory and says so)
+- `engine/index.js`: `createEngine({ packs, store, seed, now })`, joining questions, diagnose, hints, mastery, scheduler, round, events and store behind the CONTRACTS.md API; packs checked at creation; saves after every answer; `chooseNext` gained a focus skill (D-038)
+- The real engine passes the contract exam (`engine/tests/engine.contract.test.js`). 13 of 14 passed first time; the 14th was the summary shape this session changed. No exam test relied on stub-only behaviour
+- The exam grew from 14 to 19 tests for this session's additions; the stub was brought up to them (it now uses events.js and store.js, has `problems()`, refuses bad nicknames and imports one profile at a time)
+- Extra tests: reload resumes at the same level with the try-again list intact; export → import between two stores; damaged browser saves; no browser storage; a listener crashing on every event over a full round
+- Stretch: `harness/engine.html`, a fractions round on the real engine with the two widgets, played through in headless Chrome (including a reload)
+**Tests:** 259 passing
+**Decisions:** D-033, D-034, D-035, D-036, D-037, D-038, D-039, D-040
+**Open questions / TODO:**
+- Mistake labels were written for the parent ("compared numerators…"); they now appear in kid sentences ("Watch out: sometimes you compared numerators when the pieces are different sizes."). Consider a short kid-friendly label per mistake (a decision)
+- Still open from session 4: level-based general hints for C1. Seen live in `harness/engine.html`: "More pieces, smaller pieces." on "2/10 or 3/10?"
+- Still open from session 5: "always wrong" never reaches try-again questions; a player who always makes "compared-tops-only" can still master comparing; 4-of-5 can be reached by luck (review catches it)
+- The stand-in's "great at" sentence reads oddly ("You're great at practice questions for testing games…") because of its practice pack's `practises` line; only seen on the stub page
+- The progress code isn't short (a few hundred characters for two skills); fine for copy-paste, revisit if it's ever typed by hand
+- `MAX_SEED` has three copies (questions.js, validate.js, stub.js)
+- A `npm run serve` from an earlier session was still running on port 8000; harmless, cleared by a restart
+- Carried over: parent wording check; the "changed only the denominator" hint gives the answer away; comparing design choices; the 10-minute player check; confirm codes B1.3, B1.4, B2.5; spaces in mixed numbers; Node 20 vs 24 in CI; MIT licence covers `games/`; world art licence; the "5 big ideas" walk-through
+**For the game lane:**
+- The real engine exists. Keep building on the stub until session 9; the switch should need no game changes.
+- Contract additions (nothing removed, nothing breaks): each summary item has a `text` sentence to show as it is; `engine.problems()` lists things that went wrong; `on()` refuses misspelled event names; a crashing listener no longer stops a round; nicknames must be 1–20 letters, numbers or spaces (no `@`). The stub already follows all of these
+**Next session starts with:** Session 7: fraction-bar widget, polish the two widgets, harness/index.html on the real engine, and the rest of the fractions pack.
+**Model used:** Claude Opus 5.5

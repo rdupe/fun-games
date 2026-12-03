@@ -1,5 +1,5 @@
 // The contract tests: one shared exam that ANY engine must pass (CONTRACTS.md section 4 and D-020).
-// The stand-in engine (engine/stub.js) sits it now; the real engine sits the same exam in session 6.
+// The stand-in engine (engine/stub.js) and the real engine (engine/index.js) both sit it.
 //
 // runEngineContract(name, makeEngine) registers the tests. makeEngine(options) must return:
 //   engine   an engine made with createEngine({ seed, store, now }) from `options`
@@ -156,9 +156,13 @@ export function runEngineContract(name, makeEngine) {
     assert.deepEqual(fromEvent, summary);
     assert.equal(summary.questions, 2 + servedAfter);
     assert.equal(summary.firstTryCorrect, servedAfter);
-    for (const item of summary.greatAt) assert.deepEqual(Object.keys(item).sort(), ["skillId", "title"]);
+    for (const item of summary.greatAt) {
+      assert.deepEqual(Object.keys(item).sort(), ["skillId", "text", "title"]);
+      assert.ok(typeof item.text === "string" && item.text.length > 0, "a sentence to show (D-037)");
+    }
     for (const item of summary.practiseNext) {
-      assert.deepEqual(Object.keys(item).sort(), ["label", "mistakeId", "skillId", "title"]);
+      assert.deepEqual(Object.keys(item).sort(), ["label", "mistakeId", "skillId", "text", "title"]);
+      assert.ok(typeof item.text === "string" && item.text.length > 0, "a sentence to show (D-037)");
       assert.equal(item.mistakeId === null, item.label === null, "mistakeId and label are both set or both null");
     }
   });
@@ -195,6 +199,54 @@ export function runEngineContract(name, makeEngine) {
     assert.equal(b.engine.exportProgress(), code);
     assert.throws(() => b.engine.importProgress("not a real code"));
     assert.equal(b.engine.exportProgress(), code, "a bad code leaves progress untouched");
+  });
+
+  test(`${name}: problems() starts empty, and on() only accepts the contract's event names (D-033, D-039)`, () => {
+    const { engine } = makeEngine({ seed: 1, now: NOON_5_DEC_2026 });
+    assert.deepEqual(engine.problems(), []);
+    assert.throws(() => engine.on("levelup", () => {}), /isn't an engine event/);
+  });
+
+  test(`${name}: a crashing listener doesn't break the round, and is listed in problems() (D-033)`, (t) => {
+    t.mock.method(console, "error", () => {}); // the engine prints the crash; keep the test output tidy
+    const { engine, solve } = startRound({ roundLength: 3 });
+    const heard = [];
+    engine.on("question", () => { throw new Error("my listener broke"); });
+    engine.on("question", () => heard.push("still heard"));
+    assert.equal(finishRound(engine, solve), 3, "the whole round was played");
+    assert.equal(heard.length, 3);
+    const problems = engine.problems();
+    assert.equal(problems.length, 3);
+    assert.equal(problems[0].kind, "listener-error");
+    assert.match(problems[0].message, /my listener broke/);
+  });
+
+  test(`${name}: start() refuses a nickname that breaks the rule (D-036)`, () => {
+    const { engine, skillId } = makeEngine({ seed: 1, now: NOON_5_DEC_2026 });
+    for (const bad of ["kid@school.ca", "", " Lead", "x".repeat(21)]) {
+      assert.throws(() => engine.start({ profile: bad, skillId, roundLength: 5 }), /nickname/, JSON.stringify(bad));
+    }
+  });
+
+  test(`${name}: damaged saved progress is backed up and reported, not wiped silently, and play carries on (D-034)`, () => {
+    const backups = [];
+    const store = { load: () => "{ half a save", save: () => {}, backup: (data) => backups.push(data) };
+    const { engine, solve } = startRound({ store, roundLength: 2 });
+    assert.deepEqual(backups, ["{ half a save"]);
+    assert.deepEqual(engine.problems().map((p) => p.kind), ["damaged-progress"]);
+    assert.equal(finishRound(engine, solve), 2);
+  });
+
+  test(`${name}: importing replaces the profiles in the code and keeps the others (D-035)`, () => {
+    const a = startRound({ roundLength: 3 });
+    finishRound(a.engine, a.solve);
+    let saved = null;
+    const store = { load: () => saved, save: (progress) => { saved = structuredClone(progress); } };
+    const b = makeEngine({ seed: 5, store, now: NOON_5_DEC_2026 });
+    b.engine.start({ profile: "Other", skillId: b.skillId, roundLength: 3 });
+    finishRound(b.engine, b.solve);
+    b.engine.importProgress(a.engine.exportProgress());
+    assert.deepEqual(Object.keys(saved.profiles).sort(), ["Other", PROFILE].sort());
   });
 
   test(`${name}: the same seed gives the same questions`, () => {

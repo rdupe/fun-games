@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Engine harness</title>
+  <style>
+    body { font: 18px/1.5 system-ui, sans-serif; margin: 0 auto; padding: 16px; max-width: 760px; background: #f7f7f7; color: #111; }
+    h1 { font-size: 24px; margin: 0 0 4px; }
+    .note { color: #555; margin: 0 0 16px; }
+    .card { background: #fff; border-radius: 16px; padding: 20px; box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); }
+    #slot { min-width: 320px; min-height: 200px; }
+    #feedback { min-height: 1.5em; font-weight: 600; margin: 16px 0 8px; }
+    .right { color: #1b7f3a; } .wrong { color: #b35c00; }
+    button.primary { font: inherit; min-height: 52px; padding: 8px 24px; border-radius: 12px; border: 0; background: #1e88e5; color: #fff; cursor: pointer; }
+    button.primary:focus-visible { outline: 4px solid #ffb300; outline-offset: 2px; }
+    details { margin-top: 20px; }
+    #log { font: 14px/1.4 ui-monospace, monospace; max-height: 240px; overflow: auto; padding-left: 20px; }
+    #error { color: #b00020; white-space: pre-wrap; }
+    [hidden] { display: none !important; }
+    label, select { font: inherit; }
+    select { min-height: 44px; margin-left: 8px; }
+    #code { font: 13px/1.4 ui-monospace, monospace; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <h1>Engine harness: a fractions round</h1>
+  <p class="note">The real engine with the fractions pack. Progress is saved in this browser (separately from games), so it carries on next time. <span id="seed"></span></p>
+  <p><label>Skill <select id="skill"></select></label></p>
+
+  <div class="card">
+    <p id="progress"></p>
+    <div id="slot"></div>
+    <p id="feedback" aria-live="polite"></p>
+    <button id="next" class="primary" hidden>Next question</button>
+    <div id="summary" hidden></div>
+    <p id="error" role="alert"></p>
+  </div>
+
+  <details>
+    <summary>Event log (what a game would hear)</summary>
+    <ol id="log"></ol>
+  </details>
+  <details>
+    <summary>Problems the engine noticed</summary>
+    <ul id="problems"><li>None</li></ul>
+  </details>
+  <details>
+    <summary>Progress code (to move progress to another browser)</summary>
+    <p id="code"></p>
+  </details>
+
+  <script type="module">
+    import { createEngine } from "../engine/index.js";
+    import { localStore } from "../engine/adapters/local-storage.js";
+    import fractions from "../lessons/fractions/pack.js";
+    import multipleChoice from "../widgets/multiple-choice.js";
+    import numberEntry from "../widgets/number-entry.js";
+
+    const widgets = { "multiple-choice": multipleChoice, "number-entry": numberEntry };
+    const ROUND_LENGTH = 10;
+    const $ = (id) => document.getElementById(id);
+
+    // Add ?seed=123 to the address to replay exactly the same round.
+    const seed = Number(new URLSearchParams(location.search).get("seed")) || Date.now() % 4294967296;
+    $("seed").textContent = `Seed ${seed}: add ?seed=${seed} to the address to replay this round.`;
+
+    // Add ?skill=fractions.compare to the address (or use the menu) to pick the round's skill.
+    const params = new URLSearchParams(location.search);
+    const skillId = fractions.skills.some((s) => s.id === params.get("skill")) ? params.get("skill") : fractions.skills[0].id;
+    for (const s of fractions.skills) $("skill").append(new Option(s.title, s.id, false, s.id === skillId));
+    $("skill").addEventListener("change", () => location.assign(`${location.pathname}?skill=${$("skill").value}`));
+
+    const engine = createEngine({ packs: [fractions], store: localStore({ key: "arcade.harness.progress" }), seed });
+    const skillTitle = (id) => fractions.skills.find((s) => s.id === id)?.title ?? id;
+    function showProblems() {
+      const problems = engine.problems();
+      $("problems").replaceChildren(...(problems.length ? problems : [{ kind: "", message: "None" }]).map((p) => {
+        const li = document.createElement("li");
+        li.textContent = p.kind ? `${p.kind}: ${p.message}` : p.message;
+        return li;
+      }));
+    }
+    for (const event of ["question", "correct", "wrong", "hint", "retry", "levelUp", "levelDown", "mastered", "roundEnd"]) {
+      engine.on(event, (payload) => {
+        const item = document.createElement("li");
+        item.textContent = `${event} ${JSON.stringify(payload)}`;
+        $("log").append(item);
+      });
+    }
+    engine.on("roundEnd", ({ summary }) => showSummary(summary));
+
+    let widget = null;
+    let question = null;
+    let number = 0;
+
+    function showNext() {
+      widget?.destroy();
+      $("next").hidden = true;
+      $("feedback").textContent = "";
+      question = engine.next();
+      if (!question) return; // the roundEnd event shows the summary
+      number += 1;
+      $("progress").textContent = `Question ${number} of ${ROUND_LENGTH} · ${skillTitle(question.skillId)}, level ${question.level}`;
+      showProblems();
+      widget = widgets[question.widget].mount($("slot"), question, { onAnswer });
+    }
+
+    function onAnswer(response) {
+      const result = engine.answer(question.id, response);
+      const feedback = $("feedback");
+      if (result.correct) {
+        feedback.className = "right";
+        feedback.textContent = result.firstTry ? "Correct, first try!" : "Correct!";
+        return offerNext();
+      }
+      widget.showHint(result.hint);
+      feedback.className = "wrong";
+      if (result.next === "same-question") {
+        feedback.textContent = "Not quite. Have another go.";
+        widget.unlock();
+      } else {
+        feedback.textContent = "Let's try a similar one.";
+        offerNext();
+      }
+    }
+
+    function offerNext() {
+      $("next").hidden = false;
+      $("next").focus();
+    }
+
+    function showSummary(summary) {
+      widget?.destroy();
+      $("slot").hidden = true;
+      $("feedback").textContent = "";
+      $("progress").textContent = "Round over!";
+      $("summary").hidden = false;
+      $("summary").innerHTML = "";
+      // The engine's own kind sentences (D-037), shown as they are.
+      const lines = [...summary.greatAt, ...summary.practiseNext].map((item) => item.text);
+      if (lines.length === 0) lines.push("Nice playing! Keep going next time.");
+      $("code").textContent = engine.exportProgress();
+      showProblems();
+      for (const text of lines) {
+        const p = document.createElement("p");
+        p.textContent = text;
+        $("summary").append(p);
+      }
+      const again = document.createElement("button");
+      again.className = "primary";
+      again.textContent = "Play again";
+      again.addEventListener("click", () => location.assign(`${location.pathname}?skill=${skillId}`)); // a new round with a new seed
+      $("summary").append(again);
+      again.focus();
+    }
+
+    $("next").addEventListener("click", showNext);
+    window.addEventListener("error", (e) => { $("error").textContent = `Something went wrong: ${e.message}`; });
+
+    $("code").textContent = engine.exportProgress();
+    engine.start({ profile: "Tester", skillId, roundLength: ROUND_LENGTH });
+    showNext();
+  </script>
+</body>
+</html>

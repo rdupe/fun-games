@@ -125,3 +125,27 @@ A try-again question comes back as a similar question (same skill, new numbers) 
 
 ## D-032 · The scheduler chooses the seed · 2026-12-02
 `chooseNext` returns `{ skillId, level, source, seed }`: one field more than the session 5 prompt asked for. Choosing the seed is how the scheduler guarantees "never the same question twice in a row" and "new numbers on try-again", and it keeps every run repeatable from one starting seed.
+
+## D-033 · A crashing listener never breaks a round · 2026-12-02
+If a game's event listener throws, the engine catches it, records it in `problems()` as a `"listener-error"`, prints it to the console (so it's visible while building a game), and carries on; the other listeners for that event still run. `on()` only accepts the event names in CONTRACTS.md section 4, so a typo is caught straight away.
+
+## D-034 · Damaged or unknown saved progress is backed up, never wiped silently · 2026-12-02
+If saved progress can't be read, fails `validateProgress`, or has a `schemaVersion` this engine doesn't know, the engine hands a copy to the store's `backup()`, starts with fresh progress and records a `"damaged-progress"` problem. If the store has no `backup()`, the problem says so. Nothing is overwritten without a backup or a report.
+
+## D-035 · Importing a code replaces profiles one at a time; it never merges · 2026-12-02
+A code holds every profile on the device it came from (the contract exam exports from an engine where no round has started, so a code can't be tied to one player). On import, each nickname in the code replaces that nickname's progress on this device; other profiles are left alone. Nothing is merged skill by skill. The code is checked, migrated and validated before anything changes.
+
+## D-036 · Nickname rule · 2026-12-02
+1–20 characters: letters (any language), numbers and spaces, with no space at the start or end and no `@` (so an email address can't be used). `start()` stops with a kid-friendly message for a bad nickname, and `validateProgress` rejects bad nicknames, including in imported codes. Real names are still kept out by CLAUDE.md's privacy rules, not by code.
+
+## D-037 · The round summary gets kid sentences, and the "great at" rule · 2026-12-02
+Each `greatAt` and `practiseNext` item gets a `text` field: a short, kind sentence built from the skill's `practises` line and, for practise next, the most common mistake's `label`. This adds a field (games that ignore it keep working), so `schemaVersion` stays 1; the session 6 prompt asked for sentences, while the contract fixed the items as data, so both are kept. "Great at": 80% or more right first time this round, or a level up or mastered this round. "Practise next": any other skill played this round with a first-try miss. A skill is in one list at most. No scores that feel like grades.
+
+## D-038 · What `start({ skillId })` means · 2026-12-02
+The named skill becomes the round's current skill (D-028). Due try-again questions and the occasional review question can still come from any skill. If the skill's prerequisites aren't mastered, the round practises the first one that isn't (questions carry their `skillId`, so a game can tell); if the skill is mastered, the round reviews it. An unknown skill id stops with a clear error, because it's a bug in the game. The stub keeps ignoring `skillId` (it only has practice questions).
+
+## D-039 · `problems()`, and an optional `backup()` on the store · 2026-12-02
+The engine API gets `problems()`: a list of things that went wrong without stopping the engine, as `{ kind, message }` (`"listener-error"`, `"damaged-progress"`, `"storage-unavailable"`). It's a list rather than an event because a damaged save is found while the engine is being created, before a game can listen. Store adapters may have `backup(data)` to keep a copy of damaged data. Both are additions, so `schemaVersion` stays 1; the stub gets `problems()` too, so both engines keep exactly the same API.
+
+## D-040 · The progress code · 2026-12-02
+`ARC1-` + the progress as URL-safe base64 text + `-` + a 4-character checksum of that text, so a mistyped or cut-off code is rejected before anything is read. It is not encrypted: anyone with the code can read the nicknames and levels, which is fine because progress holds nicknames only. The stub keeps its own `FG1-` codes; they don't import into the real engine, which is fine because stub progress is practice only.

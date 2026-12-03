@@ -59,9 +59,9 @@ One session is about 90 minutes. Session counts are estimates. At one session a 
 **Done when:** always-right reaches mastery, always-wrong steps down without errors, and missed questions come back after the set gap.
 
 ## Session 6 · The engine API
-- [ ] `engine/index.js`: `createEngine()` and the event API
-- [ ] `engine/events.js`, `engine/round.js` (summary: "great at / practise next")
-- [ ] `engine/store.js`: memory adapter, localStorage adapter, `migrate()`, export/import code
+- [x] `engine/index.js`: `createEngine()` and the event API
+- [x] `engine/events.js`, `engine/round.js` (summary: "great at / practise next")
+- [x] `engine/store.js`: memory adapter, localStorage adapter, `migrate()`, export/import code
 
 **Done when:** the real engine passes the same contract tests as the stub.
 

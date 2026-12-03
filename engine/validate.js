@@ -3,7 +3,7 @@
 // They never throw: bad input is reported, not crashed on.
 
 import { createRng } from "./rng.js";
-import { isId, isSkillId, isHexColour, isPlainObject, sameValue, describe, at, createReport } from "./lib/check.js";
+import { isId, isSkillId, isHexColour, isNickname, isPlainObject, sameValue, describe, at, createReport } from "./lib/check.js";
 
 /** @typedef {import("./types.js").ValidationResult} ValidationResult */
 /** @typedef {ReturnType<typeof createReport>} Report */
@@ -591,7 +591,7 @@ export const validateProgress = validator("The progress data", (data, report, la
   if (!isPlainObject(profiles)) return report.add("profiles", `must be an object keyed by nickname, but got ${describe(profiles)}`);
   for (const [nickname, profile] of Object.entries(profiles)) {
     const p = at("profiles", nickname);
-    if (nickname.trim() === "") report.add(p, "needs a nickname");
+    if (!isNickname(nickname)) report.add(p, `has the nickname "${nickname}", but a nickname must be 1 to 20 letters, numbers or spaces, without "@" or spaces at either end`);
     if (!isPlainObject(profile)) { report.add(p, `must be an object, but got ${describe(profile)}`); continue; }
     if (profile.skills === undefined) { missing(report, p, "skills", label); continue; }
     if (!isPlainObject(profile.skills)) { report.add(at(p, "skills"), `must be an object keyed by skill id, but got ${describe(profile.skills)}`); continue; }
