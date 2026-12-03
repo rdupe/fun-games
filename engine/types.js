@@ -49,8 +49,8 @@
 /**
  * @typedef {object} Mistake  A specific wrong idea the engine can spot.
  * @property {string} label  For the parent view, for example "Kept the top number the same".
- * @property {string} nudge  First-miss hint.
- * @property {string} hint  Second-miss hint.
+ * @property {string | ((question: Question, response: Response) => string)} nudge  First-miss hint: fixed text, or a fill-in (D-025).
+ * @property {string | ((question: Question, response: Response) => string)} hint  Second-miss hint: fixed text, or a fill-in (D-025).
  */
 
 // ---------- 2. Question and public question ----------

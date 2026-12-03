@@ -101,3 +101,6 @@ To be written into CONTRACTS.md, the validators and their tests in session 3.
 
 ## D-024 · Multiple-choice answers are always checked with `checkChoice` · 2026-12-02
 For multiple-choice questions the engine always uses `checkChoice` (the tapped choice is right if its value equals the answer, and a wrong choice brings its own mistake tag). A skill's `check()` is only used for typed answers and other widgets, so pack authors only write checking code for those. This clarifies CONTRACTS.md v1 rather than changing it; no `schemaVersion` bump.
+
+## D-025 · Hints can be fill-in-the-blanks sentences · 2026-12-02
+A mistake's `nudge` or `hint` may be fixed text or a function `(question, response) => text`, so hints use the player's own numbers ("Does 4/9 cover the same part of the bar as 2/3?") instead of the lesson's example numbers. This keeps the approved lesson wording: its examples become templates. Games still receive plain finished text, so the game lane is unaffected. If a fill-in fails, the engine falls back to the skill's general hint rather than breaking the game. Backward compatible (fixed text still works), so `schemaVersion` stays 1. Validators, hint ladder and tests updated; the stub needed no change.

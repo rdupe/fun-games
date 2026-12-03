@@ -34,6 +34,22 @@ test("unrecognised mistakes get the skill's general nudge and hint", () => {
   assert.equal(hintFor(skill, question, 1, "not-a-real-mistake").text, skill.genericHints.nudge);
 });
 
+test("a fill-in-the-blanks nudge is written with the question's own numbers (D-025)", () => {
+  const { a, b } = question.data;
+  assert.equal(hintFor(skill, question, 1, "subtracted", "3").text, `Look at the sign in ${a} + ${b}. Is it + or -?`);
+});
+
+test("the fill-in gets the player's answer too", () => {
+  const echo = { ...skill, mistakes: { ...skill.mistakes, "off-by-one": { ...skill.mistakes["off-by-one"], hint: (q, response) => `You said ${response}.` } } };
+  assert.equal(hintFor(echo, question, 2, "off-by-one", "12").text, "You said 12.");
+});
+
+test("a fill-in that breaks gives the general hint instead of an error", () => {
+  const broken = { ...skill, mistakes: { ...skill.mistakes, subtracted: { ...skill.mistakes.subtracted, nudge: () => { throw new Error("oops"); }, hint: () => "" } } };
+  assert.equal(hintFor(broken, question, 1, "subtracted", "3").text, skill.genericHints.nudge);
+  assert.equal(hintFor(broken, question, 2, "subtracted", "3").text, skill.genericHints.hint);
+});
+
 test("3rd miss: a step-by-step worked example from the skill", () => {
   const hint = hintFor(skill, question, 3, "off-by-one");
   assert.equal(hint.level, 3);
