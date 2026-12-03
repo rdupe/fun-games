@@ -1396,6 +1396,8 @@ const K={
 function shuffle(a){ const r=a.slice(); for(let i=r.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]];} return r; }
 function playerCurve(){ const p=playerById(state.sel); return p?p[5]:1; }
 function playerPower(){ const p=playerById(state.sel); return p?p[6]:1; }
+// Daa's shots are so hot they burn with a fire trail!
+function isDaa(){ return state.sel==='daa'; }
 function ps(y){ return 0.78+(y-230)*0.0013; }
 function kk(y){ return ps(y)/0.78; }
 function br(y){ return 6.5*kk(y); }
@@ -1723,6 +1725,16 @@ function updateFlight(dt){
   const off=Math.hypot(f.P1.x-(f.P0.x+f.P2.x)/2, f.P1.y-(f.P0.y+f.P2.y)/2);
   k.ballSpin+=dt*(6+off*0.02);
   k.trail.push({x:g.x,y:g.y,h}); if(k.trail.length>9)k.trail.shift();
+  // Daa's rocket ball hurls fiery sparks off the back of the ball
+  if(isDaa()){
+    const bx=g.x, by=g.y-h*kk(g.y);
+    for(let i=0;i<3;i++){
+      if(K.particles.length<150){
+        K.particles.push({x:bx+(Math.random()-.5)*5,y:by+(Math.random()-.5)*5,
+          vx:(Math.random()-.5)*40,vy:rand(15,75),g:-30,life:rand(0.22,0.45),t:0,type:'fire',r:rand(2.5,5.5)});
+      }
+    }
+  }
   if(k.jumpOn){ k.wall.forEach(d=>{ const p=clamp((t-0.12)/0.5,0,1); d.jump=(p>0&&p<1)?Math.sin(Math.PI*p)*14:0; }); }
   // wall block (not headers)
   if(!f.header && t<1){
@@ -2239,16 +2251,39 @@ function drawBallThing(){
   // Safety: if the ball state were ever bad, skip drawing rather than stop the game
   if(!isFinite(p.x)||!isFinite(p.y)||!isFinite(p.gy)||!isFinite(p.shadowY))return;
   const f=k.flight, curving=!!(f&&Math.abs(f.off||0)>40);
-  // trail
+  const DAA=isDaa();
+  // trail (Daa gets a fiery rocket tail)
   c.save();
   k.trail.forEach((t,i)=>{
     const ss=t.y-t.h*kk(t.y);
-    c.globalAlpha=(i+1)/k.trail.length*(curving?0.5:0.35);
-    c.fillStyle=curving?'#ffd23f':'#fff'; c.beginPath(); c.arc(t.x,ss,br(t.y)*(i+1)/k.trail.length,0,6.28); c.fill();
+    const q=(i+1)/k.trail.length;
+    if(DAA){
+      // burning tail: gold near the ball → orange → deep red at the end
+      const fr=br(t.y)*q*(0.95+0.3*Math.sin((k.time||0)*26+i*2.3));
+      c.globalAlpha=q*(curving?0.65:0.55);
+      c.fillStyle=q>0.75?'#ffe14d':(q>0.45?'#ff9b2f':'#ff4d1c');
+      c.beginPath(); c.arc(t.x,ss,Math.max(1.4,fr),0,6.28); c.fill();
+      c.globalAlpha=q*0.5;
+      c.fillStyle='#fff3b0';
+      c.beginPath(); c.arc(t.x,ss,Math.max(0.9,fr*0.45),0,6.28); c.fill();
+    } else {
+      c.globalAlpha=q*(curving?0.5:0.35);
+      c.fillStyle=curving?'#ffd23f':'#fff'; c.beginPath(); c.arc(t.x,ss,br(t.y)*q,0,6.28); c.fill();
+    }
   });
   c.restore();
   // shadow
   c.save(); c.globalAlpha=.3; c.beginPath(); c.ellipse(p.x,p.shadowY,7*kk(p.gy),2.6*kk(p.gy),0,0,6.28); c.fillStyle='#000'; c.fill(); c.restore();
+  // Daa's ball burns with a glowing fire aura
+  if(DAA){
+    const fz=1+0.3*Math.sin((k.time||0)*24);
+    const fg2=c.createRadialGradient(p.x,p.y,1,p.x,p.y,24*fz);
+    fg2.addColorStop(0,'rgba(255,240,170,.75)');
+    fg2.addColorStop(.45,'rgba(255,140,40,.35)');
+    fg2.addColorStop(1,'rgba(255,50,20,0)');
+    c.save(); c.globalAlpha=.9; c.fillStyle=fg2;
+    c.beginPath(); c.arc(p.x,p.y,24*fz,0,6.28); c.fill(); c.restore();
+  }
   // ball (it keeps moving after the result, so it never freezes mid-air)
   drawBall(c,p.x,p.y,br(p.gy),k.ballSpin||0);
 }
@@ -2366,6 +2401,13 @@ function drawParticles(){
       c.save(); const a=Math.max(0,1-p.t/0.35);
       c.globalAlpha=a*0.9; c.strokeStyle='#fff'; c.lineWidth=3*a+1;
       c.beginPath(); c.arc(p.x,p.y,p.r+p.t*70,a===0?0:0,(a===0?0:6.28)); c.stroke(); c.restore();
+    } else if(p.type==='fire'){
+      // a little flame: orange glow with a hot yellow core
+      const a=Math.max(0,1-p.t/p.life);
+      c.save(); c.globalAlpha=a;
+      c.fillStyle='#ff7a1a'; c.beginPath(); c.arc(p.x,p.y,p.r,0,6.28); c.fill();
+      c.fillStyle='#ffdf3f'; c.beginPath(); c.arc(p.x,p.y,p.r*0.55,0,6.28); c.fill();
+      c.restore();
     } else {
       c.fillStyle='#3f9d3f'; c.fillRect(p.x-1,p.y-1,2,2);
     }
