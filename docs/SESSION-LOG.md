@@ -202,3 +202,34 @@ Newest entry at the bottom. `/end-session` adds an entry using this template:
 - Contract additions (nothing removed, nothing breaks): each summary item has a `text` sentence to show as it is; `engine.problems()` lists things that went wrong; `on()` refuses misspelled event names; a crashing listener no longer stops a round; nicknames must be 1–20 letters, numbers or spaces (no `@`). The stub already follows all of these
 **Next session starts with:** Session 7: fraction-bar widget, polish the two widgets, harness/index.html on the real engine, and the rest of the fractions pack.
 **Model used:** Claude Opus 5.5
+
+## Session 07 · 2026-12-02 · Widgets and the real-engine harness (sessions 7–8, first half)
+**Goal:** the fraction-bar widget, polish the two widgets, put the bar into the fractions pack, and a practice page on the real engine.
+**Done:**
+- Four contract additions agreed and recorded (D-041 to D-044): fraction-bar `shade` and `compare` modes (`read` reserved); theme colours `--arcade-primary`, `--arcade-accent`, `--arcade-bg`, `--arcade-text` (older `--fg-*` still read); what number-entry accepts (whole numbers, 3/4, 2 1/3, with the space in a mixed number kept); E1, C1 and C2 use the fraction bar (LESSON.md change log)
+- `widgets/lib/`: the widgets' logic as plain functions with Node tests (keys.js, bar.js, entry.js, steps.js)
+- `widgets/parts/`: the shared theme and the hint box (worked steps one at a time with "Next step")
+- `widgets/fraction-bar.js`: shade and compare modes; stripes and a thick outline as well as colour; arrow keys, Space and Enter; screen-reader labels like "part 3 of 8, shaded"
+- `widgets/multiple-choice.js` (arrow keys) and `widgets/number-entry.js` (tidies and checks answers, a kind message instead of using a try, an on-screen keypad) polished with the theme and the hint box
+- The fractions pack: E1 is "Shade the bar to show the same amount as 1/2."; C1 and C2 show bars; 1,000-seed tests updated; the exam's solver and the simulated players can answer bars
+- `harness/index.html`: nickname, skill, a 10-question round with all three widgets, hints and summary; copy, load and reset progress (on-page confirmation); Parent panel. `harness/widgets.html`: a widget gallery
+- Checked in headless Chrome: a full round by keyboard only and by touch only, all three widgets, codes, reset, 200% zoom; the game template and the stub page still play through
+**Tests:** 275 passing
+**Decisions:** D-041, D-042, D-043, D-044
+**Manual check for the parent** (open http://localhost:8000/fun-games/harness/index.html after `npm run serve`; after merging, https://rdupe.github.io/fun-games/harness/index.html):
+- [ ] A whole round using only the keyboard (Tab, typing, arrow keys, Space, Enter)
+- [ ] A whole round using only touch, on the Chromebook if possible (keypad, bar parts, choices)
+- [ ] Widgets still usable at 320 × 200 (`harness/widgets.html?w=320&h=200`) and at 200% browser zoom (Ctrl and +)
+- [ ] Wrong answers show nudge → hint → worked steps, one step at a time
+**Open questions / TODO:**
+- Slot size: the contract says widgets fit any slot of at least 320 × 200, but a shade question with its reference bar needs about 400 px of height and compare about 300 px, so a 200 px-tall slot scrolls. Either games give widgets about 320 × 420, or the contract's minimum changes (a decision)
+- At 320 px wide, 8 bar parts are 37 × 64 px each (12 parts would be about 25 px wide), below the 44 px target width. If small fingers struggle in the playtest, add "shade one more / one less" buttons
+- E1 sometimes asks for fractions like 2/4 (not just 1/2, 1/4, 3/4); fine mathematically, but check it feels right in the playtest
+- Still open: level-based general hints for C1; kid-friendly mistake labels in summary sentences; the "always wrong" try-again and "compared-tops-only" mastery findings from session 5; the stub's odd "great at" sentence; the code's length; three copies of `MAX_SEED`
+- Carried over: parent wording check; the "changed only the denominator" hint gives the answer away; comparing design choices; the 10-minute player check (now session 8); confirm codes B1.3, B1.4, B2.5; Node 20 vs 24 in CI; MIT licence covers `games/`; world art licence; the "5 big ideas" walk-through
+**For the game lane:**
+- The fraction-bar widget exists (`widgets/fraction-bar.js`), so all three core widgets are ready; the stub still serves only number-entry and multiple-choice practice questions
+- Theme colours: widgets now read `--arcade-primary`, `--arcade-accent`, `--arcade-bg` and `--arcade-text`. The template (`game-styles/_template/style.js`) still sets the older `--fg-*` names, which keep working for now; it should switch to the new names (palette primary → `--arcade-primary`, accent → `--arcade-accent`, background → `--arcade-bg`, text → `--arcade-text`)
+- Widgets need more height than 200 px for bar questions: give the widget slot about 420 px if you can
+**Next session starts with:** Session 8: mixed numbers and improper fractions (levels M1–M2 from LESSON.md), then a 10-minute playtest with my son and fixes.
+**Model used:** Claude Opus 5.5

@@ -3,6 +3,7 @@
 //   2. Same top number? The one with the smaller pieces (the bigger bottom number) is smaller.
 //   3. Otherwise, make the pieces the same size first (or compare each fraction to 1/2).
 // Every question shows the two fractions plus "They're the same", so the engine can spot gap-thinking.
+// C1 and C2 draw the two fractions as bars (D-044): the answer and the response are "first", "second" or "same".
 // At C3 about 1 question in 6 really is a matching pair, and about 1 in 6 is a "one piece away from
 // a whole" pair like 3/4 and 5/6. Worked examples never go past twelfths and never cross-multiply.
 
@@ -67,11 +68,21 @@ function mistakeInPicking(picked, other) {
 
 /** The fraction the player picked and the other one, or null if they didn't pick a fraction. @param {Question} q @param {unknown} response */
 function picking(q, response) {
+  const { first, second } = shown(q);
+  if (q.widget === "fraction-bar") {
+    if (response === "first") return { picked: first, other: second };
+    if (response === "second") return { picked: second, other: first };
+    return null;
+  }
   const value = q.choices?.find((c) => c.id === response)?.value;
   if (!value || value === SAME) return null;
-  const { first, second } = shown(q);
   const picked = /** @type {Fraction} */ (value);
   return { picked, other: compare(picked, first) === 0 && picked.d === first.d ? second : first };
+}
+
+/** The mistake in saying "They're the same" about these two fractions, or null. @param {Fraction} first @param {Fraction} second */
+function sameMistakeFor(first, second) {
+  return compare(first, second) !== 0 && oneAway(first) && oneAway(second) ? "gap-thinking" : null;
 }
 
 /** The pair cut into same-size pieces. @param {Fraction} a @param {Fraction} b */
@@ -92,11 +103,11 @@ export const compareSkill = {
   },
   prerequisites: [],
   levels: [
-    { level: 1, about: "same bottom number: compare the tops" },
-    { level: 2, about: "same top number, mostly one piece each: more pieces, smaller pieces" },
+    { level: 1, about: "same bottom number, with bars: compare the tops" },
+    { level: 2, about: "same top number, mostly one piece each, with bars: more pieces, smaller pieces" },
     { level: 3, about: "different pieces: make them the same size first; sometimes they're the same" },
   ],
-  widgets: ["multiple-choice"],
+  widgets: ["fraction-bar", "multiple-choice"],
 
   generate(rng, level) {
     /** @type {Pair[]} */
@@ -109,21 +120,32 @@ export const compareSkill = {
     const [first, second] = rng.shuffle(rng.pick(pool));
     const [bigger] = bySize(first, second);
     const matching = compare(first, second) === 0;
-    const sameMistake = !matching && oneAway(first) && oneAway(second) ? "gap-thinking" : null;
+    const prompt = `Which is bigger: ${toText(first)} or ${toText(second)}?`;
+    if (level < 3) {
+      const answer = matching ? SAME : bigger === first ? "first" : "second";
+      return { skillId: "fractions.compare", level, widget: "fraction-bar", prompt, data: { mode: "compare", first, second }, answer };
+    }
     return {
       skillId: "fractions.compare", level, widget: "multiple-choice",
-      prompt: `Which is bigger: ${toText(first)} or ${toText(second)}?`,
+      prompt,
       data: { first, second },
       answer: matching ? SAME : bigger,
       choices: [
         { id: "a", label: toText(first), value: first, mistakeId: mistakeInPicking(first, second) },
         { id: "b", label: toText(second), value: second, mistakeId: mistakeInPicking(second, first) },
-        { id: "c", label: "They're the same", value: SAME, mistakeId: sameMistake },
+        { id: "c", label: "They're the same", value: SAME, mistakeId: sameMistakeFor(first, second) },
       ],
     };
   },
 
-  // Multiple choice only, so the engine's checkChoice does the checking (D-024) and no check() is needed.
+  // The bars (C1, C2): "first", "second" or "same". Multiple choice (C3) uses the engine's checkChoice (D-024).
+  check(question, response) {
+    if (response === question.answer) return { correct: true, mistakeId: null };
+    const { first, second } = shown(question);
+    if (response === SAME) return { correct: false, mistakeId: sameMistakeFor(first, second) };
+    const p = picking(question, response);
+    return { correct: false, mistakeId: p ? mistakeInPicking(p.picked, p.other) : null };
+  },
 
   mistakes: {
     "bigger-bottom-is-bigger": {

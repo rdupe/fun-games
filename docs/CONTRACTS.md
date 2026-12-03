@@ -1,6 +1,6 @@
 # Contracts (v1)
 
-> **Status: v1**, agreed 2026-12-02 (D-022), with additions from session 6 that don't break anything (D-033 to D-040). `engine/types.js` and `engine/validate.js` put these rules into code, and `engine/stub.js` and the real engine must pass the same contract tests (`engine/tests/contract/`). Any change follows the change process at the bottom of this file.
+> **Status: v1**, agreed 2026-12-02 (D-022), with additions from sessions 6 and 7 that don't break anything (D-033 to D-044). `engine/types.js` and `engine/validate.js` put these rules into code, and `engine/stub.js` and the real engine must pass the same contract tests (`engine/tests/contract/`). Any change follows the change process at the bottom of this file.
 
 Contracts are the agreed shapes that let the engine, the skill packs, the widgets, my son's game styles and his worlds be built separately and still fit together.
 
@@ -262,6 +262,29 @@ export default {
 **Rules for widgets:** they work with keyboard and touch, fit any slot of at least 320 × 200, use text of at least 18 px, have no timers, and give every button an accessible label. Core widgets: `multiple-choice`, `number-entry`, `fraction-bar`. Later: `number-line`, `bar-model`.
 
 The widget shows the question's `prompt`, so the game doesn't repeat it. After it calls `onAnswer`, the widget locks itself, so a double tap can't answer twice; the game calls `unlock()` when the player should try again.
+
+**Theme colours** (D-042). Widgets style themselves with four CSS variables, which the game sets from the world's `palette`:
+
+| Variable | From `palette` | Widgets use it for |
+|---|---|---|
+| `--arcade-primary` | `primary` | main buttons (filled) and shading |
+| `--arcade-accent` | `accent` | the focus ring and selected items |
+| `--arcade-bg` | `background` | the widget's background, and the text on main buttons |
+| `--arcade-text` | `text` | all other text and outlines |
+
+Shading never relies on colour alone: shaded parts also get a stripe pattern and a thick outline. Until games switch to these names, widgets also read the older `--fg-*` names, then fall back to built-in colours.
+
+**`number-entry` answers** (D-043). It accepts a whole number (`3`), a fraction (`3/4`) or a mixed number (`2 1/3`). It tidies what was typed before sending it: spaces at either end and around `/` are dropped, and several spaces count as one, but the single space in a mixed number is kept (`"  2  1 / 3 "` → `"2 1/3"`, never `"21/3"`). Anything else gets a kind message ("Type a number like 3, 3/4 or 2 1/3") and isn't sent, so it doesn't count as a try. The response is the tidied text; the skill decides if it's right. It has an on-screen keypad (digits, `/`, space, delete, enter) for touchscreens.
+
+**`fraction-bar` modes** (D-041). `data.mode` says which one:
+
+| Mode | The player | `data` it reads | Response |
+|---|---|---|---|
+| `"shade"` | taps parts of a bar cut into `parts` equal parts to shade or unshade them, then checks. An optional `reference` bar, already shaded, is shown above it to match. | `{ mode: "shade", parts: 8, reference: { n: 1, d: 2 } }` (`reference` may be left out) | `{ n, d }`: how many parts are shaded, out of `parts` |
+| `"compare"` | sees two labelled bars and taps the bigger one, or "They're the same" | `{ mode: "compare", first: { n, d }, second: { n, d } }` | `"first"`, `"second"` or `"same"` |
+| `"read"` | (reserved: shows a shaded bar to name; built when a lesson level needs it) | | |
+
+The skill can keep its own extra keys in `data`; the widget only reads the ones above. Keyboard: arrow keys move between parts (or bars), Space shades or unshades, Enter checks. Each part is at least 44 px to tap and is labelled for screen readers, like "part 3 of 8, shaded".
 
 **Known widget types** are exactly these five. A widget, skill or game style naming any other type is rejected. Adding a new type means adding it here first (change process).
 

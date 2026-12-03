@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Widget gallery</title>
+  <style>
+    body { font: 18px/1.5 system-ui, sans-serif; margin: 0; padding: 16px; background: #f7f7f7; color: #111; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    .note { color: #555; margin: 0 0 12px; }
+    .slot { box-sizing: border-box; background: #fff; border: 2px dashed #999; padding: 8px; margin-bottom: 8px; overflow: auto; }
+    .dark { --arcade-primary: #1E88E5; --arcade-accent: #FFC107; --arcade-bg: #0D1B2A; --arcade-text: #FFFFFF; background: #0D1B2A; }
+    #heard { font: 14px/1.4 ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <h1>Widget gallery</h1>
+  <p class="note">Sample questions for checking widgets by hand. Add <code>?w=320&amp;h=200</code> to set the slot size,
+    <code>&amp;show=shade</code> to pick one sample, and <code>&amp;theme=dark</code> to try a dark world palette.</p>
+  <div id="samples"></div>
+  <p>Last answer sent: <span id="heard">(none yet)</span></p>
+
+  <script type="module">
+    import multipleChoice from "../widgets/multiple-choice.js";
+    import numberEntry from "../widgets/number-entry.js";
+    import fractionBar from "../widgets/fraction-bar.js";
+
+    const widgets = { "multiple-choice": multipleChoice, "number-entry": numberEntry, "fraction-bar": fractionBar };
+    const base = { skillId: "demo.sample", level: 1 };
+    const SAMPLES = {
+      shade: { ...base, id: "s1", widget: "fraction-bar", prompt: "Shade the bar to show the same amount as 1/2.",
+               data: { mode: "shade", parts: 8, reference: { n: 1, d: 2 } } },
+      compare: { ...base, id: "s2", widget: "fraction-bar", prompt: "Which is bigger: 3/8 or 5/8?",
+                 data: { mode: "compare", first: { n: 3, d: 8 }, second: { n: 5, d: 8 } } },
+      choice: { ...base, id: "s3", widget: "multiple-choice", prompt: "Which fraction shows the same amount as 3/4?", data: {},
+                choices: [{ id: "a", label: "6/8" }, { id: "b", label: "3/8" }, { id: "c", label: "6/4" }, { id: "d", label: "4/5" }] },
+      entry: { ...base, id: "s4", widget: "number-entry", prompt: "Fill in the missing top number: 1/2 = ?/4", data: {} },
+    };
+    const HINTS = [
+      { level: 1, kind: "nudge", text: "Equal fractions show the same amount of the bar.", steps: null },
+      { level: 2, kind: "hint", text: "Cut every piece into the same number of smaller pieces.", steps: null },
+      { level: 3, kind: "worked", text: "Let's work it out together, one step at a time:",
+        steps: ["The bar is cut into 2 pieces, and 1 is shaded.", "Cut every piece into 4. Now the bar has 8 pieces.", "Each shaded piece is now 4 smaller pieces: 1 × 4 = 4.", "So 1/2 = 4/8."] },
+    ];
+
+    const params = new URLSearchParams(location.search);
+    const only = params.get("show");
+    window.__handles = {};
+    for (const [name, question] of Object.entries(SAMPLES)) {
+      if (only && only !== name) continue;
+      const slot = document.createElement("div");
+      slot.className = "slot" + (params.get("theme") === "dark" ? " dark" : "");
+      slot.style.width = `${params.get("w") ?? 560}px`;
+      slot.style.minHeight = `${params.get("h") ?? 200}px`;
+      document.getElementById("samples").append(slot);
+      let misses = 0;
+      const handle = widgets[question.widget].mount(slot, question, {
+        onAnswer(response) {
+          document.getElementById("heard").textContent = `${name}: ${JSON.stringify(response)}`;
+          handle.showHint(HINTS[Math.min(misses++, 2)]);
+          handle.unlock();
+        },
+      });
+      window.__handles[name] = handle;
+    }
+  </script>
+</body>
+</html>

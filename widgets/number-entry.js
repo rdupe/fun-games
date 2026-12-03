@@ -1,28 +1,28 @@
-// Number-entry widget: shows the question, a box to type the answer in, and a Check button.
+// Number-entry widget: shows the question, a box to type the answer in, an on-screen keypad, and Check.
 // Follows the Question widget contract (docs/CONTRACTS.md section 5). It knows nothing about the engine.
 //
-// Keyboard: type the answer and press Enter. Touch: phones and tablets show a number keypad.
-// It sends what was typed (trimmed) and lets the engine decide if it's right.
+// Accepts whole numbers (3), fractions (3/4) and mixed numbers (2 1/3) (D-043). It tidies what was
+// typed ("  2  1 / 3 " → "2 1/3") and sends that; anything else gets a kind message and isn't sent,
+// so it doesn't use up a try. The engine decides if the answer is right.
+// Keyboard: type and press Enter. Touch: the on-screen keypad (the device keyboard stays hidden).
 // After an answer the widget locks itself; the game calls unlock() to let the player try again.
+// The logic (tidying, answer shapes, keypad) lives in widgets/lib/entry.js. Theme colours: D-042.
+
+import { tidyAnswer, answerShape, pressKey, KEYPAD, HELP } from "./lib/entry.js";
+import { THEME_CSS } from "./parts/theme.js";
+import { createHintBox } from "./parts/hint-box.js";
 
 const CSS = `
-.fg-entry { font: 20px/1.4 system-ui, sans-serif; display: grid; gap: 12px; color: var(--fg-text, inherit); }
-.fg-entry .fg-prompt { margin: 0; font-size: 22px; font-weight: 600; }
 .fg-entry form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .fg-entry label { display: grid; gap: 4px; font-size: 18px; }
 .fg-entry input {
   font: inherit; font-size: 24px; width: 8ch; min-height: 56px; padding: 4px 12px; border-radius: 12px;
-  border: 2px solid var(--fg-accent, #1e88e5); background: var(--fg-button, #ffffff); color: var(--fg-button-text, #111111);
+  border: 2px solid var(--w-text); background: var(--w-bg); color: var(--w-text);
 }
-.fg-entry button {
-  font: inherit; min-height: 56px; padding: 8px 20px; border-radius: 12px; cursor: pointer; touch-action: manipulation;
-  border: 2px solid var(--fg-accent, #1e88e5); background: var(--fg-accent, #1e88e5); color: #ffffff;
-}
-.fg-entry input:focus-visible, .fg-entry button:focus-visible { outline: 4px solid var(--fg-focus, #ffb300); outline-offset: 2px; }
-.fg-entry button:disabled { opacity: 0.55; cursor: default; }
-.fg-entry .fg-hint:empty { display: none; }
-.fg-entry .fg-hint p { margin: 0; }
-.fg-entry .fg-hint ol { margin: 4px 0 0; padding-left: 24px; }
+.fg-entry input:focus-visible { outline: 4px solid var(--w-accent); outline-offset: 2px; }
+.fg-entry .fg-keypad { display: grid; grid-template-columns: repeat(3, minmax(56px, 88px)); gap: 8px; }
+.fg-entry .fg-keypad button { min-height: 52px; padding: 4px; font-size: 22px; }
+.fg-entry .fg-keypad .fg-key-space { font-size: 18px; }
 `;
 
 export default {
@@ -36,7 +36,6 @@ export default {
    */
   mount(slot, question, { onAnswer }) {
     const doc = slot.ownerDocument;
-    /** Make an element, with an optional class and text. */
     const make = (tag, className = "", text = "") => {
       const element = doc.createElement(tag);
       if (className) element.className = className;
@@ -52,46 +51,69 @@ export default {
     const label = make("label", "", "Your answer");
     const input = /** @type {HTMLInputElement} */ (make("input"));
     input.type = "text";
-    input.inputMode = "decimal"; // number keypad on phones and tablets
+    input.inputMode = "none"; // touchscreens use our keypad (it has "/" and space); typing still works
     input.autocomplete = "off";
+    input.spellcheck = false;
     input.setAttribute("aria-describedby", prompt.id);
     label.append(input);
-    const button = /** @type {HTMLButtonElement} */ (make("button", "", "Check"));
-    button.type = "submit";
-    button.setAttribute("aria-label", "Check my answer");
-    form.append(label, button);
+    form.append(label);
 
-    const hint = make("div", "fg-hint");
-    hint.setAttribute("aria-live", "polite"); // screen readers read new hints out loud
+    const note = make("p", "fg-note");
+    note.setAttribute("aria-live", "polite");
+    const hint = createHintBox(make);
+
+    // The on-screen keypad. Its keys are out of the Tab order (keyboard users just type and press Enter),
+    // except Check, which is the widget's one Check button. Every key keeps its label for screen readers.
+    const keypad = make("div", "fg-keypad");
+    keypad.setAttribute("role", "group");
+    keypad.setAttribute("aria-label", "Keypad");
+    const keys = KEYPAD.map(({ key, label: text, aria }) => {
+      const button = /** @type {HTMLButtonElement} */ (make("button", key === "enter" ? "fg-main" : key === "space" ? "fg-key-space" : "", text));
+      button.type = "button";
+      button.tabIndex = key === "enter" ? 0 : -1;
+      button.setAttribute("aria-label", aria);
+      button.addEventListener("click", () => {
+        if (locked) return;
+        if (key === "enter") return submit();
+        input.value = pressKey(input.value, key);
+        note.textContent = "";
+      });
+      return button;
+    });
+    keypad.append(...keys);
 
     let locked = false;
     function setLocked(value) {
       locked = value;
       input.readOnly = value;
-      button.disabled = value;
+      for (const k of keys) k.disabled = value;
+    }
+
+    function submit() {
+      if (locked) return;
+      const typed = tidyAnswer(input.value);
+      if (answerShape(typed) === null) {
+        note.textContent = HELP; // not sent, so it doesn't use up a try
+        input.focus({ preventScroll: true });
+        return;
+      }
+      note.textContent = "";
+      input.value = typed;
+      setLocked(true);
+      onAnswer(typed);
     }
 
     form.addEventListener("submit", (event) => {
       event.preventDefault(); // stay on the page
-      const typed = input.value.trim();
-      if (locked || typed === "") return input.focus();
-      setLocked(true);
-      onAnswer(typed);
+      submit();
     });
 
-    root.append(make("style", "", CSS), prompt, form, hint);
+    root.append(make("style", "", THEME_CSS + CSS), prompt, form, note, keypad, hint.element);
     slot.append(root);
     input.focus({ preventScroll: true });
 
     return {
-      showHint(h) {
-        hint.replaceChildren(make("p", "", h.text));
-        if (h.steps) {
-          const list = make("ol");
-          list.append(...h.steps.map((step) => make("li", "", step)));
-          hint.append(list);
-        }
-      },
+      showHint: (h) => hint.show(h),
       lock() { setLocked(true); },
       unlock() { setLocked(false); input.select(); input.focus({ preventScroll: true }); },
       destroy() { root.remove(); },

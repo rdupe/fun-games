@@ -25,7 +25,33 @@ test("the fractions pack follows the skill pack contract", () => {
   assert.equal(skill.curriculum.code, "TODO", "codes stay TODO until confirmed (D-023)");
 });
 
-for (const level of [1, 2]) {
+test(`level 1, ${SEEDS} seeds: shading the bar (D-044): the right shading is the same amount, and wrong shadings are named`, () => {
+  for (let seed = 0; seed < SEEDS; seed++) {
+    const q = skill.generate(createRng(seed), 1);
+    const { from, to, mode, parts, reference } = q.data;
+    const where = `seed ${seed}: ${q.prompt} (${parts} parts)`;
+    assert.equal(q.widget, "fraction-bar", where);
+    assert.deepEqual([mode, parts, reference], ["shade", to, from], `${where}: what the bar widget reads`);
+    assert.equal(q.prompt, `Shade the bar to show the same amount as ${from.n}/${from.d}.`);
+    assert.ok(LEVEL_DENOMINATORS[1].includes(from.d) && LEVEL_DENOMINATORS[1].includes(to), where);
+    assert.ok(sameAmount(q.answer, from) && q.answer.d === parts, where);
+
+    const shade = (n) => ({ n, d: parts });
+    assert.deepEqual(diagnose(skill, q, shade(q.answer.n)), { correct: true, mistakeId: null }, where);
+    const changedBottom = shade(from.n);
+    const addedSame = shade(from.n + (to - from.d));
+    assert.deepEqual(diagnose(skill, q, changedBottom), { correct: false, mistakeId: "changed-bottom-only" }, where);
+    assert.deepEqual(diagnose(skill, q, addedSame), { correct: false, mistakeId: "added-same-number" }, where);
+    for (const odd of [shade(0), { n: 2, d: parts + 1 }, "2", null]) {
+      assert.deepEqual(diagnose(skill, q, odd), { correct: false, mistakeId: null }, `${where}: ${JSON.stringify(odd)}`);
+    }
+    assertHintsReadable(q, changedBottom, "changed-bottom-only");
+    assertHintsReadable(q, addedSame, "added-same-number");
+    assert.match(skill.workedExample(q).at(-1), new RegExp(`= ${q.answer.n}/${to}\\.$`), where);
+  }
+});
+
+for (const level of [2]) {
   test(`level ${level}, ${SEEDS} seeds: the missing top number makes the same amount, and wrong answers are named`, () => {
     for (let seed = 0; seed < SEEDS; seed++) {
       const q = skill.generate(createRng(seed), level);
