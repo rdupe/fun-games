@@ -3,6 +3,9 @@
 
 import { createRng } from "./rng.js";
 
+/** The biggest seed a question can have (seeds are whole numbers from 0 to this). */
+export const MAX_SEED = 4294967295;
+
 /** @typedef {import("./types.js").Skill} Skill */
 /** @typedef {import("./types.js").Question} Question */
 /** @typedef {import("./types.js").PublicQuestion} PublicQuestion */
