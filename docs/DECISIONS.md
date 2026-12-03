@@ -65,3 +65,8 @@ Twelve gaps in the v0 draft were settled by the parent and written into CONTRACT
 11. Ids are lowercase with single dashes; skill ids are `<pack>.<skill>` and start with their pack's id.
 12. A game style must list all three core widgets.
 No `schemaVersion` bump: nothing uses the contracts yet.
+
+## D-018 · Round summary shape, and an optional clock for the engine · 2026-12-02
+- `summary()` returns `greatAt` as a list of `{ skillId, title }` and `practiseNext` as a list of `{ skillId, title, mistakeId, label }` (`mistakeId` and `label` are `null` when there's no clear mistake). The engine fills these in kid-readable form so the game never decides anything about teaching. What counts as "great at" is settled in session 6.
+- `createEngine()` takes an optional `now`: a function returning the current time in milliseconds, like `Date.now`. Left out, the engine uses the real clock; tests pass a fake one. This matches the CLAUDE.md rule that time is passed in.
+No `schemaVersion` bump: nothing uses the contracts yet.

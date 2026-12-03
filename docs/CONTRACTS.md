@@ -166,6 +166,8 @@ import fractions from "../../lessons/fractions/pack.js";
 import { localStore } from "../../engine/adapters/local-storage.js";
 
 const engine = createEngine({ packs: [fractions], store: localStore(), seed: Date.now() });
+// Optional: `now`, a function returning the current time in milliseconds (like Date.now).
+// Leave it out to use the real clock; tests pass a fake clock, e.g. now: () => Date.UTC(2026, 11, 5).
 
 engine.start({ profile: "Striker", skillId: "fractions.equivalent", roundLength: 10 });
 const q = engine.next();                 // public question, or null when the round is over
@@ -186,6 +188,22 @@ engine.importProgress(code);
 | `levelUp` / `levelDown` | the level changes | `{ skillId, from, to }` |
 | `mastered` | the top level is passed | `{ skillId }` |
 | `roundEnd` | the round is over | `{ summary }` |
+
+**Round summary** (from `engine.summary()` and the `roundEnd` event). The engine decides what goes in it; the game only shows it:
+
+```js
+{
+  greatAt: [{ skillId: "fractions.equivalent", title: "Equivalent fractions" }],
+  practiseNext: [
+    { skillId: "fractions.equivalent", title: "Equivalent fractions",
+      mistakeId: "same-numerator", label: "Kept the top number the same" },   // mistakeId and label are null if no clear mistake
+  ],
+  questions: 10,
+  firstTryCorrect: 7,
+}
+```
+
+The rule for what counts as "great at" is settled when `engine/round.js` is built (session 6). Only the shape is fixed here.
 
 `engine/stub.js` has exactly the same API, with practice questions, so games can be built before the engine exists. The stub and the real engine pass the same contract tests.
 

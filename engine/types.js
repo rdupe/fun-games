@@ -126,9 +126,17 @@
  */
 
 /**
- * @typedef {object} RoundSummary
- * @property {*} greatAt  Shape not settled yet (CONTRACTS v1).
- * @property {*} practiseNext  Shape not settled yet (CONTRACTS v1).
+ * @typedef {object} EngineOptions  What createEngine() takes.
+ * @property {SkillPack[]} packs
+ * @property {object} store  Storage adapter (memory or localStorage); its shape is set in session 6.
+ * @property {number} seed  Starting seed for the engine's random numbers.
+ * @property {() => number} [now]  Current time in milliseconds, like Date.now. Optional: the real clock if left out.
+ */
+
+/**
+ * @typedef {object} RoundSummary  The end-of-round report. The engine fills it; the game only shows it.
+ * @property {{ skillId: string, title: string }[]} greatAt
+ * @property {{ skillId: string, title: string, mistakeId: string | null, label: string | null }[]} practiseNext
  * @property {number} questions
  * @property {number} firstTryCorrect
  */
