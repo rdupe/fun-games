@@ -8,7 +8,7 @@
 // It passes the same contract tests as the real engine (engine/tests/contract/engine-contract.js).
 
 import { createRng } from "./rng.js";
-import { sameValue } from "./lib/check.js";
+import { buildQuestion, questionId, toPublic } from "./questions.js";
 import { validateProgress, validatePublicQuestion } from "./validate.js";
 import practicePack, { PRACTICE_SKILL_ID } from "./practice-pack.js";
 
@@ -48,11 +48,6 @@ function decode(/** @type {string} */ code) {
   const base64 = code.slice(CODE_PREFIX.length).replaceAll("-", "+").replaceAll("_", "/");
   const bytes = Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0));
   return JSON.parse(new TextDecoder().decode(bytes));
-}
-
-/** The question without its secrets: what games and widgets get. @param {Question} q */
-function toPublic({ id, skillId, level, widget, prompt, data, choices }) {
-  return { id, skillId, level, widget, prompt, data, ...(choices && { choices: choices.map(({ id, label }) => ({ id, label })) }) };
 }
 
 /** @param {import("./types.js").EngineOptions} options @returns {import("./types.js").EngineAPI} */
@@ -112,7 +107,7 @@ export function createEngine({ store = memoryStore(), seed, now = Date.now } = /
       const level = round.retryLevel ?? skillProgress().level;
       round.retryLevel = null;
       const questionSeed = rng.int(0, MAX_SEED);
-      const question = { id: `q-${String(++counter).padStart(6, "0")}`, seed: questionSeed, ...skill.generate(createRng(questionSeed), level) };
+      const question = buildQuestion(skill, level, questionSeed, questionId(++counter));
       const pub = toPublic(question);
       const check = validatePublicQuestion(pub);
       if (!check.ok) throw new Error(`The stub made a bad question: ${check.errors.join("; ")}`);
