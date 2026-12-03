@@ -149,3 +149,15 @@ The engine API gets `problems()`: a list of things that went wrong without stopp
 
 ## D-040 · The progress code · 2026-12-02
 `ARC1-` + the progress as URL-safe base64 text + `-` + a 4-character checksum of that text, so a mistyped or cut-off code is rejected before anything is read. It is not encrypted: anyone with the code can read the nicknames and levels, which is fine because progress holds nicknames only. The stub keeps its own `FG1-` codes; they don't import into the real engine, which is fine because stub progress is practice only.
+
+## D-041 · Fraction-bar modes · 2026-12-02
+The `fraction-bar` widget has a `mode` in its question `data`. `"shade"`: a bar of `parts` equal parts, with an optional already-shaded `reference` bar to match; the player shades parts and checks; the response is `{ n, d }` (parts shaded, out of `parts`). `"compare"`: two labelled bars (`first`, `second`) and a "They're the same" button; the response is `"first"`, `"second"` or `"same"`. `"read"` (name a shaded bar) is reserved and built when a lesson level needs it. Keyboard, touch (44 px parts) and screen-reader labels as in CONTRACTS.md section 5. An addition: nothing existing changes.
+
+## D-042 · Theme colours for widgets · 2026-12-02
+Widgets use four CSS variables set by the game from the world's palette: `--arcade-primary`, `--arcade-accent`, `--arcade-bg`, `--arcade-text`. Main buttons are filled with the primary colour and use the background colour for their text, so they read well in dark and light worlds. Shading also uses a stripe pattern and a thick outline, never colour alone. The older `--fg-*` names (used by today's widgets and the game template) are still read as a fallback until the game lane switches.
+
+## D-043 · What number-entry accepts · 2026-12-02
+Whole numbers, fractions (`3/4`) and mixed numbers (`2 1/3`). Spaces at the ends and around `/` don't matter and several spaces count as one, but the single space in a mixed number is kept, so "2 1/3" never becomes "21/3" (the open question from session 4). Anything else gets a kind message and isn't sent, so it doesn't use up a try. The response stays the (tidied) text; working out the value of a mixed number is for the skill, and arrives with the mixed-number pack in session 8. Adds an on-screen keypad for touchscreens.
+
+## D-044 · The fractions pack uses the fraction bar for E1, C1 and C2 · 2026-12-02
+E1 becomes "shade the bar to show the same amount as 1/2" (shade mode, with the reference bar shown). C1 and C2 show both fractions as bars (compare mode). E2, E3 and C3 stay as they are: C3 is about reasoning, so drawn bars would give the answer away. The lesson's mistakes still apply (shading the same number of smaller parts is "changed only the denominator"). Worked examples stay words-only for now, shown one step at a time. Recorded in LESSON.md's change log.

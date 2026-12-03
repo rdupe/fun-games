@@ -56,11 +56,11 @@ By the end, players can:
 
 | Level | Skill | Example question | Mastery rule |
 |---|---|---|---|
-| E1 | Equivalent: halves, quarters, eighths | 1/2 = ?/4 | 4 of last 5 first-try correct |
+| E1 | Equivalent: halves, quarters, eighths (shade the bar) | 1/2 = ?/4 | 4 of last 5 first-try correct |
 | E2 | Equivalent: thirds, sixths, twelfths; fifths, tenths | 2/3 = ?/12 | 4 of last 5 |
 | E3 | Equivalent: pick the matching fraction from four choices | Which equals 3/4? (6/8, 3/8, 4/5, 6/4) | 4 of last 5 |
-| C1 | Compare: same denominator | 3/8 or 5/8? | 4 of last 5 |
-| C2 | Compare: same numerator (unit fractions first) | 1/3 or 1/5? | 4 of last 5 |
+| C1 | Compare: same denominator (with bars) | 3/8 or 5/8? | 4 of last 5 |
+| C2 | Compare: same numerator, unit fractions first (with bars) | 1/3 or 1/5? | 4 of last 5 |
 | C3 | Compare: different pieces, using 1/2 or equal-sized pieces | 3/4 or 5/8? | 4 of last 5 |
 | M1 | Mixed → improper (halves, thirds, quarters) | 2 1/3 = ?/3 | 4 of last 5 |
 | M2 | Improper → mixed (up to twelfths) | 11/4 = ? | 4 of last 5 |
@@ -126,3 +126,4 @@ Also:
 ## Change log
 - 2026-12-02: Draft written from the Ontario Grade 5 curriculum and common classroom fraction models. Waiting for the player check.
 - 2026-12-02: Approved by the parent as written (D-023). Added the general hints, the "They're the same" choice for comparing, and words-only worked examples until the fraction-bar widget exists.
+- 2026-12-02: The fraction bar arrives (D-044). E1 questions are now "shade the bar to show the same amount as 1/2", with the 1/2 bar shown above a bar of 4 or 8 parts. C1 and C2 questions show both fractions as bars. E2, E3 and C3 stay as they are (C3 is about reasoning, so drawn bars would give the answer away). Worked examples stay words-only for now, shown one step at a time.
