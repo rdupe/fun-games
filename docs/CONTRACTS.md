@@ -1,6 +1,6 @@
 # Contracts (v1)
 
-> **Status: v1**, agreed 2026-12-02 (D-022). `engine/types.js` and `engine/validate.js` put these rules into code, and `engine/stub.js` and the real engine must pass the same contract tests (`engine/tests/contract/`). Any change follows the change process at the bottom of this file.
+> **Status: v1**, agreed 2026-12-02 (D-022), with additions from session 6 that don't break anything (D-033 to D-040). `engine/types.js` and `engine/validate.js` put these rules into code, and `engine/stub.js` and the real engine must pass the same contract tests (`engine/tests/contract/`). Any change follows the change process at the bottom of this file.
 
 Contracts are the agreed shapes that let the engine, the skill packs, the widgets, my son's game styles and his worlds be built separately and still fit together.
 
@@ -183,6 +183,7 @@ const off = engine.on("levelUp", (e) => { /* celebrate */ });   // returns an un
 engine.summary();                        // { greatAt, practiseNext, questions, firstTryCorrect }
 engine.exportProgress();                 // short text code
 engine.importProgress(code);
+engine.problems();                       // [] or things that went wrong, like { kind: "damaged-progress", message }
 ```
 
 | Event | When | Payload |
@@ -202,24 +203,36 @@ engine.importProgress(code);
 - `roundEnd` fires on the `next()` call that returns `null`.
 - Passing the top level fires `mastered` (not `levelUp`), and the skill's status becomes `"mastered"`.
 - `importProgress()` with a broken or wrong code stops with a kid-friendly error and leaves existing progress untouched.
+- `start({ skillId })` picks the round's skill: it becomes the scheduler's current skill. Due try-again questions and the occasional review question can still come from other skills. If the skill's prerequisites aren't mastered, the round practises the first one that isn't; if the skill is mastered, the round reviews it. An unknown skill id stops with a clear error (D-038).
+- The `profile` nickname is 1–20 letters (any language), numbers or spaces, with no space at the start or end and no `@`. A bad nickname stops `start()` with a kid-friendly error (D-036).
+- `on()` only accepts the event names in the table; any other name stops with a clear error. If a game's listener crashes, the engine keeps going: the error is recorded in `problems()` and printed to the console, and the other listeners still run (D-033).
+- `problems()` lists things that went wrong but didn't stop the engine, oldest first, as `{ kind, message }`. Kinds: `"listener-error"`, `"damaged-progress"`, `"storage-unavailable"`. A damaged save is found while the engine is created, before a game can listen to events, which is why this is a list and not an event (D-039).
+- `exportProgress()` returns every profile on this device as a code: `ARC1-`, the progress as URL-safe text, `-`, and a 4-character checksum that catches typos. It isn't secret; it only holds nicknames and progress. `importProgress()` checks the checksum, then migrates and validates the data before using anything, then replaces each profile named in the code (other profiles on this device are untouched; nothing is merged) (D-035, D-040).
 
-**Store adapter** (the `store` passed to `createEngine`): an object with `load()`, which returns the saved progress data or `null` if there's none, and `save(progress)`, which saves it. The engine uses an in-memory store if none is given; the browser's localStorage store has the same shape.
+**Store adapter** (the `store` passed to `createEngine`): an object with `load()`, which returns the saved progress data or `null` if there's none, and `save(progress)`, which saves it. It may also have `backup(data)`, which keeps a copy of damaged or unreadable saved data somewhere separate (D-034, D-039). The engine uses an in-memory store if none is given; the browser's localStorage store (`engine/adapters/local-storage.js`) has the same shape and falls back to memory, with a `"storage-unavailable"` problem, if the browser won't let it save.
 
 **Round summary** (from `engine.summary()` and the `roundEnd` event). The engine decides what goes in it; the game only shows it:
 
 ```js
 {
-  greatAt: [{ skillId: "fractions.equivalent", title: "Equivalent fractions" }],
+  greatAt: [{ skillId: "fractions.equivalent", title: "Equivalent fractions",
+              text: "You're great at making and spotting fractions that show the same amount!" }],
   practiseNext: [
-    { skillId: "fractions.equivalent", title: "Equivalent fractions",
-      mistakeId: "same-numerator", label: "Kept the top number the same" },   // mistakeId and label are null if no clear mistake
+    { skillId: "fractions.compare", title: "Comparing fractions",
+      mistakeId: "compared-tops-only", label: "Compared numerators when the pieces are different sizes",   // both null if no clear mistake
+      text: "Keep practising deciding which of two fractions is bigger. Watch out for: compared numerators when the pieces are different sizes." },
   ],
   questions: 10,
   firstTryCorrect: 7,
 }
 ```
 
-The rule for what counts as "great at" is settled when `engine/round.js` is built (session 6). Only the shape is fixed here.
+`text` is a short, kind sentence a game can show as it is, built from the skill's `practises` line and the mistake's `label` (D-037). There are no scores that feel like grades.
+
+**Who goes where** (D-037), for each skill played in this round:
+- **great at**: at least 4 out of 5 of its questions this round were right first time (80% or more), or it went up a level or was mastered this round
+- **practise next**: any other skill played this round with at least one first-try miss; `mistakeId` and `label` name its most common mistake this round (null if none was named)
+- a skill is in one list at most, and both lists keep pack order
 
 `engine/stub.js` has exactly the same API, with practice questions, so games can be built before the engine exists. The stub and the real engine pass the same contract tests.
 
@@ -332,6 +345,10 @@ Stored by the engine through the storage adapter under one key (`arcade.progress
 ```
 
 `store.js` holds a `migrate(data)` step for every older `schemaVersion`, so an engine upgrade never wipes progress.
+
+Nicknames (the keys of `profiles`) follow the nickname rule in section 4 (D-036); `validateProgress` checks it.
+
+If saved progress is damaged, fails `validateProgress`, or comes from an unknown `schemaVersion`, the engine never wipes it silently: it hands a copy to the store's `backup()`, starts fresh, and reports a `"damaged-progress"` problem (D-034).
 
 ---
 
