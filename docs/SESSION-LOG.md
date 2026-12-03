@@ -90,3 +90,30 @@ Newest entry at the bottom. `/end-session` adds an entry using this template:
 - `engine/stub.js` is still to come (session 3)
 **Next session starts with:** Session 3: contract tests, engine/stub.js, harness page, CONTRACTS v1.
 **Model used:** Claude Opus 5.5
+
+## Session 03 · 2026-12-02 · Contract tests, stand-in engine, first widgets (sessions 2–3, second half)
+**Goal:** the contract tests, the stand-in engine, the first two widgets, a page to try it in the browser, and the hand-off to the game lane.
+**Done:**
+- Session 2's five contract questions answered (D-019); engine behaviour where the contract was silent (D-020); `firstTry` defined as "right on the first attempt" (D-021)
+- Validators updated for D-019 (public questions allow only listed fields; seeds 0 to 4,294,967,295; `lastPlayed` may be `null`), and `validateAnswerResult` added. 41 bad examples in all
+- The contract exam: 14 tests in `engine/tests/contract/engine-contract.js` that any engine must pass. The stub passes all of them; breaking the stub on purpose (twice) made the exam fail
+- `engine/stub.js` (exactly the `createEngine` API; memory store by default; levels up after 3 first-try correct, mastered after level 3) and `engine/practice-pack.js` (practice fraction questions as a real skill pack, "[practice]" hints, tested over 1,000 seeds per level)
+- Widgets: `widgets/multiple-choice.js` and `widgets/number-entry.js` (keyboard and touch, 20px text, accessible labels, no timers)
+- `npm run serve` (`scripts/serve.js`) and `harness/stub.html`; a full 10-question round checked in headless Chrome
+- `game-styles/_template/` (style.js, index.html, sample-world.json) runs on the stub; `docs/GAME-LANE-START.md`; `npm test` now checks every game style and world
+- CONTRACTS.md is v1 (D-022); roadmap updated (basic widgets moved into session 3)
+**Tests:** 107 passing
+**Decisions:** D-019, D-020, D-021, D-022
+**Open questions / TODO:**
+- Parent: click through a 10-question round in `harness/stub.html` (the last "done when" item for this session)
+- Walk my son through the World and Game style contracts, using the "5 big ideas" in `docs/GAME-LANE-START.md`
+- The stub never steps down a level; the real engine's step-down rule comes in session 5
+- The stub ignores the requested skill id and always serves practice fractions
+- After a correct answer, the last hint stays on screen until "Next" (widget polish, sessions 7–8)
+- Carried over: Node 20 vs 24 in CI; the root MIT licence covers `games/`; licence for world art; Ontario codes for Grade 5 fractions; **book the fractions lesson interview: session 4 can't start without `lessons/fractions/LESSON.md`**
+**For the game lane:**
+- Start from game-styles/_template/ and docs/GAME-LANE-START.md.
+- `npm test` now checks every game style and world against the contracts: run it before pushing
+- CONTRACTS.md is v1; the fraction-bar widget isn't built yet (sessions 7–8)
+**Next session starts with:** Session 4 needs lessons/fractions/LESSON.md, approved by the parent. Check it exists before starting.
+**Model used:** Claude Opus 5.5
