@@ -1,24 +1,18 @@
 // Multiple-choice widget: shows the question and one big button per choice.
 // Follows the Question widget contract (docs/CONTRACTS.md section 5). It knows nothing about the engine.
 //
-// Keyboard: Tab moves between buttons, Enter or Space picks one, or press 1, 2, 3… to pick the
-// first, second, third choice. Touch: every button is at least 56px tall.
+// Keyboard: arrow keys move between choices, Enter or Space picks one, or press 1, 2, 3… to pick the
+// first, second, third choice. Touch: every button is at least 48 px tall and 44 px wide.
 // After an answer the widget locks itself, so a double tap can't answer twice.
-// The game calls unlock() to let the player try again.
+// The game calls unlock() to let the player try again. Theme colours: D-042.
+
+import { moveFocus } from "./lib/keys.js";
+import { THEME_CSS } from "./parts/theme.js";
+import { createHintBox } from "./parts/hint-box.js";
 
 const CSS = `
-.fg-mc { font: 20px/1.4 system-ui, sans-serif; display: grid; gap: 12px; color: var(--fg-text, inherit); }
-.fg-mc .fg-prompt { margin: 0; font-size: 22px; font-weight: 600; }
 .fg-mc .fg-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
-.fg-mc button {
-  font: inherit; min-height: 56px; padding: 8px 16px; border-radius: 12px; cursor: pointer; touch-action: manipulation;
-  border: 2px solid var(--fg-accent, #1e88e5); background: var(--fg-button, #ffffff); color: var(--fg-button-text, #111111);
-}
-.fg-mc button:focus-visible { outline: 4px solid var(--fg-focus, #ffb300); outline-offset: 2px; }
-.fg-mc button:disabled { opacity: 0.55; cursor: default; }
-.fg-mc .fg-hint:empty { display: none; }
-.fg-mc .fg-hint p { margin: 0; }
-.fg-mc .fg-hint ol { margin: 4px 0 0; padding-left: 24px; }
+.fg-mc .fg-choices button { min-height: 56px; }
 `;
 
 export default {
@@ -32,7 +26,6 @@ export default {
    */
   mount(slot, question, { onAnswer }) {
     const doc = slot.ownerDocument;
-    /** Make an element, with an optional class and text. */
     const make = (tag, className = "", text = "") => {
       const element = doc.createElement(tag);
       if (className) element.className = className;
@@ -46,12 +39,11 @@ export default {
     const group = make("div", "fg-choices");
     group.setAttribute("role", "group");
     group.setAttribute("aria-labelledby", prompt.id);
-    const hint = make("div", "fg-hint");
-    hint.setAttribute("aria-live", "polite"); // screen readers read new hints out loud
+    const hint = createHintBox(make);
 
     let locked = false;
     const buttons = (question.choices ?? []).map((choice, i) => {
-      const button = make("button", "", choice.label);
+      const button = /** @type {HTMLButtonElement} */ (make("button", "", choice.label));
       button.type = "button";
       button.setAttribute("aria-label", `Choice ${i + 1}: ${choice.label}`);
       button.addEventListener("click", () => {
@@ -67,29 +59,29 @@ export default {
       for (const button of buttons) button.disabled = value;
     }
 
-    // Number keys pick a choice, but only while the focus is inside this widget.
+    // Number keys pick a choice and arrow keys move, but only while the focus is inside this widget.
     root.addEventListener("keydown", (event) => {
       const n = Number(event.key);
       if (Number.isInteger(n) && n >= 1 && n <= buttons.length && !locked) {
         event.preventDefault();
         buttons[n - 1].click();
+        return;
+      }
+      const from = buttons.indexOf(/** @type {any} */ (doc.activeElement));
+      const to = moveFocus(from, event.key, buttons.length);
+      if (from >= 0 && to !== null) {
+        event.preventDefault();
+        buttons[to].focus();
       }
     });
 
     group.append(...buttons);
-    root.append(make("style", "", CSS), prompt, group, hint);
+    root.append(make("style", "", THEME_CSS + CSS), prompt, group, hint.element);
     slot.append(root);
     buttons[0]?.focus({ preventScroll: true });
 
     return {
-      showHint(h) {
-        hint.replaceChildren(make("p", "", h.text));
-        if (h.steps) {
-          const list = make("ol");
-          list.append(...h.steps.map((step) => make("li", "", step)));
-          hint.append(list);
-        }
-      },
+      showHint: (h) => hint.show(h),
       lock() { setLocked(true); },
       unlock() { setLocked(false); buttons[0]?.focus({ preventScroll: true }); },
       destroy() { root.remove(); },
