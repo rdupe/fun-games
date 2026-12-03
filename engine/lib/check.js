@@ -24,6 +24,18 @@ export function isSkillId(value) {
   return parts.length === 2 && parts.every(isId);
 }
 
+const NICKNAME = /^[\p{L}\p{M}\p{N}](?:[\p{L}\p{M}\p{N} ]*[\p{L}\p{M}\p{N}])?$/u;
+
+/**
+ * Is this a nickname (D-036): 1–20 letters (any language), numbers or spaces, with no space at
+ * either end? There's no room for "@", so an email address can't be a nickname.
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+export function isNickname(value) {
+  return typeof value === "string" && [...value].length <= 20 && NICKNAME.test(value);
+}
+
 /**
  * Is this a hex colour like "#1E88E5" or "#FFF"?
  * @param {unknown} value

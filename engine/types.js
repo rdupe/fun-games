@@ -145,6 +145,7 @@
  * @property {() => Progress | null} load  The saved progress, or null if there's none.
  * @property {(progress: Progress) => void} save
  * @property {(data: unknown) => void} [backup]  Optional: keep a copy of damaged saved data (D-034).
+ * @property {Problem[]} [problems]  Optional: problems found while setting up the store, added to engine.problems().
  */
 
 /**
