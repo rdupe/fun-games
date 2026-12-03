@@ -18,7 +18,15 @@ You need [Node.js](https://nodejs.org/) 20 or newer. There is nothing to install
 npm test
 ```
 
-The same tests run on GitHub for every push and pull request (see `.github/workflows/test.yml`).
+The same tests run on GitHub for every push and pull request (see `.github/workflows/test.yml`). They also check every game style in `game-styles/` and every world in `worlds/` against the contracts.
+
+## Try it in the browser
+
+```
+npm run serve
+```
+
+Then open <http://localhost:8000/fun-games/harness/stub.html> for a practice round on the stand-in engine, or <http://localhost:8000/fun-games/game-styles/_template/> for the starter game. Press Ctrl+C in the terminal to stop the server.
 
 ## Folder map
 
@@ -27,13 +35,14 @@ The same tests run on GitHub for every push and pull request (see `.github/workf
 | `engine/` | The learning engine: questions, mistakes, hints, mastery, progress | parent |
 | `lessons/` | One folder per topic: the class method (`LESSON.md`) and its skill pack | parent |
 | `widgets/` | One file per question type (multiple choice, number entry, fraction bar …) | parent |
-| `harness/` | A plain quiz page for testing the engine with no game | parent |
+| `harness/` | Plain pages for testing the engine with no game (`stub.html`) | parent |
 | `curriculum/` | The Grade 5/6 skill map: Ontario codes, our own summaries, links | parent |
 | `parent/` | The parent progress view (later) | parent |
 | `game-styles/` | Game styles built on the engine | son |
 | `worlds/` | Worlds: colours, original characters, lines, art and sounds | son |
 | `games/` | The original single-file games | son |
 | `docs/` | Vision, architecture, contracts, roadmap, decisions and session logs | parent |
+| `scripts/` | Helper scripts, such as the local web server | parent |
 
 `CLAUDE.md` holds the rules for the engine lane (Claude Code). `.clinerules/` holds the rules for the game lane (Cline).
 
@@ -41,7 +50,8 @@ The same tests run on GitHub for every push and pull request (see `.github/workf
 
 - [Vision](docs/VISION.md): what we're building and why
 - [Architecture](docs/ARCHITECTURE.md): the layers and how a question travels through them
-- [Contracts](docs/CONTRACTS.md): the shapes every part must follow
+- [Contracts](docs/CONTRACTS.md): the shapes every part must follow (v1)
+- [Game lane: start here](docs/GAME-LANE-START.md): building game styles and worlds
 - [Roadmap](docs/ROADMAP.md): the plan, session by session
 - [Decisions](docs/DECISIONS.md): choices already made
 - [Requests](docs/REQUESTS.md): what the game lane needs from the engine

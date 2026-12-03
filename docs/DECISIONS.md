@@ -92,3 +92,6 @@ To be written into CONTRACTS.md, the validators and their tests in session 3.
 
 ## D-021 · `firstTry` means "right on the first attempt" · 2026-12-02
 `firstTry` is true only when the answer is correct on the first attempt; every wrong answer, and every correct answer after a hint, has `firstTry: false`. This matches the existing CONTRACTS.md example, and it's what games celebrate and what mastery counts. `hint.level` already tells a game how many tries a question has taken.
+
+## D-022 · Contracts v1 · 2026-12-02
+`docs/CONTRACTS.md` moves from the v0 draft to v1. v1 holds the eight contracts (D-005) plus everything agreed since: the clarifications in D-017, the round summary and clock in D-018, the five answers in D-019, the engine behaviours in D-020, `firstTry` in D-021, and two widget behaviours agreed in session 3 (the widget shows the prompt; it locks itself after an answer until the game calls `unlock()`). `schemaVersion` stays 1, because nothing was saved under the draft. From now on every change follows the change process. (The session 3 prompt called this D-016, which was already taken.)
