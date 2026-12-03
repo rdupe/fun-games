@@ -1,0 +1,12 @@
+{
+  "name": "fun-games",
+  "private": true,
+  "description": "Browser math games for Ontario Grade 5/6, with a learning engine that does the teaching.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
