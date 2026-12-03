@@ -14,12 +14,12 @@ One session is about 90 minutes. Session counts are estimates. At one session a 
 ---
 
 ## Session 1 · Setup
-- [ ] `package.json` (type module, `npm test` → `node --test`), `.gitignore`, Node 20+ noted
-- [ ] Folder skeleton with a short README in each folder (see ARCHITECTURE.md)
-- [ ] `engine/rng.js` + tests (the first real module, which proves the test setup)
-- [ ] GitHub Actions workflow running `npm test` on push and pull request
-- [ ] `LICENSE` (MIT), `lessons/LICENSE.md` (CC BY-SA 4.0), `NOTICE.md` (Ontario curriculum references)
-- [ ] README updated: what this is, how to run tests, folder map
+- [x] `package.json` (type module, `npm test` → `node --test`), `.gitignore`, Node 20+ noted
+- [x] Folder skeleton with a short README in each folder (see ARCHITECTURE.md)
+- [x] `engine/rng.js` + tests (the first real module, which proves the test setup)
+- [x] GitHub Actions workflow running `npm test` on push and pull request
+- [x] `LICENSE` (MIT), `lessons/LICENSE.md` (CC BY-SA 4.0), `NOTICE.md` (Ontario curriculum references)
+- [x] README updated: what this is, how to run tests, folder map
 
 **Done when:** `npm test` passes locally and in GitHub Actions, the licence and notice files are committed, nothing in `games/` changed, and the session log has entry 1.
 
