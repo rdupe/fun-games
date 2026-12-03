@@ -66,8 +66,8 @@ One session is about 90 minutes. Session counts are estimates. At one session a 
 **Done when:** the real engine passes the same contract tests as the stub.
 
 ## Sessions 7–8 · Widgets, harness and the full fractions pack
-- [ ] `widgets/fraction-bar.js`, and polish `multiple-choice` and `number-entry` (built in session 3)
-- [ ] `harness/index.html`: a plain quiz page on the real engine
+- [x] `widgets/fraction-bar.js`, and polish `multiple-choice` and `number-entry` (built in session 3)
+- [x] `harness/index.html`: a plain quiz page on the real engine
 - [ ] The full fractions pack, with 1,000-seed tests per level
 - [ ] A 10-minute playtest with my son: wrong answers get the right hints
 
