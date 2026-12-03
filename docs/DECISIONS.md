@@ -49,3 +49,24 @@ The stub and the real engine pass the same contract tests, so swapping them in s
 
 ## D-016 · The repo is `fun-games`, served at `/fun-games/` · 2026-12-02
 Replaces the repo name in D-003. The engine lives in the existing public `fun-games` repo (there is no separate `arcade` repo), and GitHub Pages serves it under `/fun-games/`. "Arcade" stays as the name of the game collection, which the game lane already uses. The `package.json` name and the copyright line use `fun-games`.
+
+## D-017 · Contract clarifications before coding the validators · 2026-12-02
+Twelve gaps in the v0 draft were settled by the parent and written into CONTRACTS.md, so the validators don't have to guess:
+1. The correct choice is the one whose `value` equals the question's `answer`; exactly one must match.
+2. `generate()` returns everything except `id` and `seed`, including `skillId` and `level`, which must match.
+3. Known widget types are exactly `multiple-choice`, `number-entry`, `fraction-bar`, `number-line` and `bar-model`.
+4. `check()` is required unless all of a skill's widgets are `multiple-choice`.
+5. Same-pack prerequisites must exist; other-pack prerequisites only need a well-formed id until the skill map checks them.
+6. World `lines` need all six keys, each with at least one line; `sounds` is optional; colours may be `#RRGGBB` or `#RGB`.
+7. Characters need `id`, `name` and `role`; `role` is free text; `sprite` is optional.
+8. A choice's `mistakeId` is a key from the skill's `mistakes` or `null`; choice ids are unique; at least 2 choices.
+9. Levels are numbered 1, 2, 3… with no gaps.
+10. `lesson` is required, but the validator doesn't check the file exists.
+11. Ids are lowercase with single dashes; skill ids are `<pack>.<skill>` and start with their pack's id.
+12. A game style must list all three core widgets.
+No `schemaVersion` bump: nothing uses the contracts yet.
+
+## D-018 · Round summary shape, and an optional clock for the engine · 2026-12-02
+- `summary()` returns `greatAt` as a list of `{ skillId, title }` and `practiseNext` as a list of `{ skillId, title, mistakeId, label }` (`mistakeId` and `label` are `null` when there's no clear mistake). The engine fills these in kid-readable form so the game never decides anything about teaching. What counts as "great at" is settled in session 6.
+- `createEngine()` takes an optional `now`: a function returning the current time in milliseconds, like `Date.now`. Left out, the engine uses the real clock; tests pass a fake one. This matches the CLAUDE.md rule that time is passed in.
+No `schemaVersion` bump: nothing uses the contracts yet.
