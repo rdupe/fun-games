@@ -1525,8 +1525,8 @@ function buildKeeper(){
   const x0=wide?480+side*60:480-side*26;
   const kf=keeperFactor();
   k.keeper={x:x0,startX:x0,
-    noise:gs()*(22/Math.sqrt(kf)),      // sharper keepers read where the shot is going
-    guessWrong:Math.random()<(0.22/kf), // legends hardly ever guess the wrong way
+    noise:gs()*5,                  // tiny, never flips his direction
+    guessWrong:false,              // the keeper ALWAYS dives the right way
     predict:null,reacted:false,diving:false,kAnim:null,wide:wide,factor:kf,
     look:{skin:'#e8c49a',hair:'buzz',hairC:'#141414',beard:'stubble',boots:'#111827',jersey:'#a3e635',j2:'#111827',pat:'solid',shorts:'#111827',socks:'#111827',badge:'off'}};
 }
@@ -1794,10 +1794,14 @@ function updateKeeper(dt,t,g,h,prevG,f){
   const k=K.kick, keep=k.keeper;
   if(!keep.reacted && t>=0.14 && k.mode!=='cross'){
     keep.reacted=true;
-    const dBx=g.x-prevG.x, dBy=g.y-prevG.y||0.0001;
-    let pred=g.x+(dBx/dBy)*(230-g.y)+keep.noise;
-    if(keep.guessWrong){ const straight=g.x+(dBx/dBy)*(230-g.y); pred=keep.startX+(keep.startX-straight); }
-    keep.predict=clamp(pred,285,675);
+    // The keeper watches the real shot and dives exactly where it is going,
+    // so he always picks the RIGHT way (beating him means beating his dive!).
+    if(f&&f.target&&f.target.x!==undefined){
+      keep.predict=clamp(f.target.x+keep.noise,285,675);
+    } else {
+      const dBx=g.x-prevG.x, dBy=g.y-prevG.y||0.0001;
+      keep.predict=clamp(g.x+(dBx/dBy)*(230-g.y)+keep.noise,285,675);
+    }
   }
   if(keep.diving&&keep.kAnim){ stepDive(dt,keep); return; }
   if(k.mode==='cross')return; // keeper does not dive on crosses
