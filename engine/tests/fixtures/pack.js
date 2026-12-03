@@ -39,7 +39,12 @@ export function makePack() {
     },
     mistakes: {
       "off-by-one": { label: "Counted one too many or too few", nudge: "So close! Count again carefully.", hint: "Start at the bigger number and count up one at a time." },
-      subtracted: { label: "Took away instead of adding", nudge: "Look at the sign. Is it + or -?", hint: "Adding makes the number bigger." },
+      subtracted: {
+        label: "Took away instead of adding",
+        // A fill-in-the-blanks nudge (D-025): written with the question's own numbers.
+        nudge: (question) => `Look at the sign in ${question.data.a} + ${question.data.b}. Is it + or -?`,
+        hint: "Adding makes the number bigger.",
+      },
     },
     genericHints: { nudge: "Try counting on from the bigger number.", hint: "Hold the bigger number in your head, then count up." },
     workedExample(question) {
@@ -72,6 +77,7 @@ export const bad = [
   { name: "prerequisite pointing to an unknown skill", value: broken((p, s) => s.prerequisites.push("demo.multiply")), mentions: ["skills[0].prerequisites[0]", "demo.multiply"] },
   { name: "skill id not starting with the pack id", value: broken((p, s) => (s.id = "maths.add")), mentions: ["skills[0].id", "demo."] },
   { name: "mistake missing its nudge", value: broken((p, s) => delete s.mistakes["off-by-one"].nudge), mentions: ["skills[0].mistakes.off-by-one", "nudge"] },
+  { name: "a nudge that is neither text nor a fill-in", value: broken((p, s) => (s.mistakes.subtracted.nudge = 42)), mentions: ["skills[0].mistakes.subtracted.nudge", "function"] },
   { name: "levels not numbered 1, 2, 3", value: broken((p, s) => (s.levels[1].level = 3)), mentions: ["skills[0].levels[1].level", "2"] },
   { name: "type-in skill with no check()", value: broken((p, s) => delete s.check), mentions: ["skills[0]", "check"] },
   { name: "unknown widget type in a skill", value: broken((p, s) => s.widgets.push("slider")), mentions: ["skills[0].widgets[2]", "slider"] },

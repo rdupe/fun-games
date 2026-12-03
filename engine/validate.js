@@ -65,6 +65,18 @@ function checkText(report, obj, path, key, label) {
   else if (typeof value !== "string" || value.trim() === "") report.add(at(path, key), `must be some text, but got ${describe(value)}`);
 }
 
+/**
+ * A nudge or hint: fixed text, or a fill-in function (question, response) => text (D-025).
+ * @param {Report} report @param {Obj} obj @param {string} path @param {string} key @param {string} label
+ */
+function checkWording(report, obj, path, key, label) {
+  const value = obj[key];
+  if (value === undefined) missing(report, path, key, label);
+  else if (typeof value !== "function" && (typeof value !== "string" || value.trim() === "")) {
+    report.add(at(path, key), `must be some text, or a function that writes it from the question, but got ${describe(value)}`);
+  }
+}
+
 /** @param {Report} report @param {Obj} obj @param {string} path @param {string} key @param {string} label */
 function checkFunction(report, obj, path, key, label) {
   if (obj[key] === undefined) missing(report, path, key, label);
@@ -188,7 +200,8 @@ function checkSkill(report, skill, path, label, prefix, skillIds) {
       const p = at(at(path, "mistakes"), id);
       if (!isId(id)) report.add(p, `is not a mistake id like "same-numerator"`);
       if (!isPlainObject(mistake)) { report.add(p, `must be an object, but got ${describe(mistake)}`); continue; }
-      for (const key of ["label", "nudge", "hint"]) checkText(report, mistake, p, key, label);
+      checkText(report, mistake, p, "label", label);
+      for (const key of ["nudge", "hint"]) checkWording(report, mistake, p, key, label);
     }
   }
 

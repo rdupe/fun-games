@@ -117,3 +117,31 @@ Newest entry at the bottom. `/end-session` adds an entry using this template:
 - CONTRACTS.md is v1; the fraction-bar widget isn't built yet (sessions 7–8)
 **Next session starts with:** Session 4 needs lessons/fractions/LESSON.md, approved by the parent. Check it exists before starting.
 **Model used:** Claude Opus 5.5
+
+## Session 04 · 2026-12-02 · Questions, diagnosis, hints
+**Goal:** the engine builds questions, works out which mistake an answer shows, and gives the hint ladder; a first fractions pack from the approved lesson.
+**Done:**
+- `lessons/fractions/LESSON.md` approved by the parent as written, before the player check (D-023); general hints, the "They're the same" choice for comparing and words-only worked examples added to it
+- `engine/lib/fractions.js`: read, write, simplify, scale and compare fractions (`{ n, d }`)
+- `engine/questions.js`: build a question from a skill and a seed, add its id and seed, and make the public copy games get; `engine/stub.js` now uses it
+- `engine/diagnose.js`: right or wrong, and which mistake; multiple choice always uses `checkChoice` (D-024)
+- `engine/hints.js`: nudge → hint → worked example, then a similar question; unknown mistakes get the skill's general hints
+- Fill-in hints (D-025): a nudge or hint can use the player's own numbers; if one ever fails, the general hint is shown instead
+- The fractions pack (`lessons/fractions/pack.js`): equivalent fractions (E1–E3) and comparing (C1–C3), using the lesson's mistakes, hints and worked examples, each generator tested over 1,000 seeds per level; with the lesson's own example numbers, the hints come out word for word
+- The "done when" test (`lessons/fractions/tests/hint-ladder.test.js`): a question answered wrong three different ways (every order, 200 questions) gets nudge → hint → worked example with the right mistake each time, using only what a game can see
+**Tests:** 152 passing
+**Decisions:** D-023, D-024, D-025
+**Open questions / TODO:**
+- **For session 5:** at C1 (same bottom number), a wrong pick gets the general nudge "More pieces, smaller pieces.", which doesn't fit when the pieces are the same size. Idea: let general hints change by level (a small contract change like D-025), with new wording for the parent to approve, for example "The pieces are the same size. Which one has more of them?"
+- Parent to check the wording beyond the lesson's examples: the "changed only the numerator" nudges ("6/4 is more than the whole bar…", "Is 4/6 the same amount as 2/6?") and the pizza nudge with different tops ("3 slices of a pizza cut into 4, or 1 slice of a pizza cut into 12?")
+- The lesson's 2nd hint for "changed only the denominator" gives the answer away; reconsider after the player check
+- Comparing design choices to confirm: about 2 in 3 C2 questions are unit fractions; about 1 in 6 C3 questions are "one piece away" pairs; C3 only uses pairs that can be cut into twelfths or bigger pieces
+- Player check: try the lesson for 10 minutes with my son (LESSON.md checklist)
+- Confirm the codes B1.3, B1.4 and B2.5 on the official Grade 5 page (the skills store "TODO")
+- Before the mixed-number pack: "spaces don't matter" can't apply to mixed numbers ("2 1/3" must not become "21/3")
+- Carried over: the stub never steps down a level; Node 20 vs 24 in CI; the root MIT licence covers `games/`; licence for world art; walk my son through the "5 big ideas" in `docs/GAME-LANE-START.md`; parent click-through of `harness/stub.html`
+**For the game lane:**
+- No contract changes that affect games: hints still arrive as finished text, and fill-ins are worked out inside the engine (D-025)
+- The real fractions questions aren't in the stub yet; games keep using the practice questions until the real engine arrives (session 6)
+**Next session starts with:** Session 5: mastery and scheduling (`engine/mastery.js`, `engine/scheduler.js`, simulated players). First, decide on level-based general hints for C1 (see the open questions).
+**Model used:** Claude Opus 5.5

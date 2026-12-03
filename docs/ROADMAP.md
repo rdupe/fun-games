@@ -43,11 +43,11 @@ One session is about 90 minutes. Session counts are estimates. At one session a 
 - [ ] Parent reviews and approves the method, the mistakes table and the hint ladder
 
 ## Session 4 · Questions, diagnosis, hints
-- [ ] `engine/questions.js`: build from a pack, add id and seed, make the public question
-- [ ] `engine/diagnose.js` + `checkChoice` helper
-- [ ] `engine/hints.js`: the hint ladder
-- [ ] `engine/lib/fractions.js` helpers
-- [ ] Mini fractions pack: 2–3 question types, mistakes and hints from LESSON.md
+- [x] `engine/questions.js`: build from a pack, add id and seed, make the public question
+- [x] `engine/diagnose.js` + `checkChoice` helper
+- [x] `engine/hints.js`: the hint ladder
+- [x] `engine/lib/fractions.js` helpers
+- [x] Mini fractions pack: 2–3 question types, mistakes and hints from LESSON.md
 
 **Done when:** a test can generate a question, answer it wrong three ways, and get nudge → hint → worked example with the right mistake each time.
 
