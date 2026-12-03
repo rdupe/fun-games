@@ -17,6 +17,8 @@ Contracts are the agreed shapes that let the engine, the skill packs, the widget
 
 Every file that follows a contract carries `schemaVersion` (currently `1`).
 
+**Ids** are lowercase letters and digits joined by single dashes (`fractions`, `lightning-league`). A skill id is `<pack>.<skill>` (for example `fractions.equivalent`) and starts with its own pack's id.
+
 ---
 
 ## 1. Skill pack
@@ -83,7 +85,15 @@ export const equivalent = {
 
 **Rules for packs**
 - `generate` is deterministic: the same `rng` seed and level always give the same question.
-- Multiple-choice questions have exactly one correct choice. Every wrong choice has a `mistakeId`, or `null` if it's a plain distractor.
+- `generate(rng, level)` returns the whole question except `id` and `seed`. That includes `skillId` and `level`, which must match the skill and the level asked for.
+- Multiple-choice questions have exactly one correct choice: the choice whose `value` equals the question's `answer`. Every wrong choice has a `mistakeId`, or `null` if it's a plain distractor.
+- Every choice has a `mistakeId` field: either a key from this skill's `mistakes`, or `null`. Choice ids are unique within a question, and there are at least 2 choices.
+- A skill's `widgets` lists only known widget types (see section 5), and every question uses a widget from its skill's list.
+- `check(question, response)` is required, unless every widget the skill uses is `multiple-choice` (those use the engine's `checkChoice` helper).
+- Prerequisites from the same pack must be skills in that pack. Prerequisites from another pack only need a well-formed id for now; the skill map (`curriculum/`) checks them across packs.
+- Levels are numbered 1, 2, 3… in order, with no gaps.
+- Every mistake has a `label`, a `nudge` and a `hint`. `genericHints` has a `nudge` and a `hint`.
+- `lesson` is required. The validator can't check that the file exists, because engine code never reads files.
 - Numbers stay inside the level's limits. Words suit a 10-year-old.
 - Hints and worked examples use only the LESSON.md method.
 - Tests run every generator for 1,000 seeds per level and check the answer independently.
@@ -204,6 +214,8 @@ export default {
 
 **Rules for widgets:** they work with keyboard and touch, fit any slot of at least 320 × 200, use text of at least 18 px, have no timers, and give every button an accessible label. Core widgets: `multiple-choice`, `number-entry`, `fraction-bar`. Later: `number-line`, `bar-model`.
 
+**Known widget types** are exactly these five. A widget, skill or game style naming any other type is rejected. Adding a new type means adding it here first (change process).
+
 ---
 
 ## 6. Game style
@@ -223,7 +235,7 @@ export default {
 };
 ```
 
-**Rules for game styles:** no teaching logic. Show hint text exactly as given (inside a character's speech bubble is fine). Support keyboard and touch, run at 60 fps on the Chromebook, have a pause button, and use no punishing timers. Show `engine.summary()` at the end of each round.
+**Rules for game styles:** no teaching logic. Show hint text exactly as given (inside a character's speech bubble is fine). Support keyboard and touch, run at 60 fps on the Chromebook, have a pause button, and use no punishing timers. Show `engine.summary()` at the end of each round. `widgets` must list all three core widgets, so any topic can play in any game style.
 
 ---
 
@@ -251,6 +263,11 @@ export default {
 ```
 
 **Rules for worlds:** lines set the tone only. They never teach math or give answers, and each is at most 60 characters. Characters are original: no real people, no licensed characters. Art and sound credits go in `worlds/<id>/CREDITS.md`.
+
+- `lines` has all six keys shown (`correct`, `wrongGentle`, `hintIntro`, `levelUp`, `mastered`, `roundEnd`), each a list with at least one line.
+- The four `palette` colours are hex colours, written `#1E88E5` (6 digits) or `#FFF` (3 digits).
+- Each character has an `id`, a `name` and a `role`. `role` is free text (for example "guide" or "keeper"). `sprite` is optional, so a character can be designed before it's drawn.
+- `sounds` is optional.
 
 ---
 
