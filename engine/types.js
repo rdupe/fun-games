@@ -104,7 +104,7 @@
 /**
  * @typedef {object} AnswerResult  Returned by engine.answer().
  * @property {boolean} correct
- * @property {boolean} firstTry  Only first-try answers count toward mastery.
+ * @property {boolean} firstTry  True only when correct on the first attempt (D-021).
  * @property {string | null} mistakeId  Null if correct or not recognised.
  * @property {Hint | null} hint  Null when correct.
  * @property {"same-question" | "retry-similar" | "next-question"} next

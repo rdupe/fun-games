@@ -89,3 +89,6 @@ To be written into CONTRACTS.md, the validators and their tests in session 3.
 7. `importProgress()` with a broken or wrong code stops with a kid-friendly error and leaves progress untouched.
 8. A store adapter has `load()` (saved progress or `null`) and `save(progress)`; the default is an in-memory store.
 1–3 fail loudly because they are bugs in the game, best caught while building it.
+
+## D-021 · `firstTry` means "right on the first attempt" · 2026-12-02
+`firstTry` is true only when the answer is correct on the first attempt; every wrong answer, and every correct answer after a hint, has `firstTry: false`. This matches the existing CONTRACTS.md example, and it's what games celebrate and what mastery counts. `hint.level` already tells a game how many tries a question has taken.

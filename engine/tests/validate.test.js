@@ -2,9 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   validateWorld, validateWidget, validateGameStyle,
-  validateQuestion, validatePublicQuestion, validateProgress, validatePack,
+  validateQuestion, validatePublicQuestion, validateProgress, validatePack, validateAnswerResult,
 } from "../validate.js";
 import * as pack from "./fixtures/pack.js";
+import * as answerResult from "./fixtures/answer-result.js";
 import * as world from "./fixtures/world.js";
 import * as widget from "./fixtures/widget.js";
 import * as gameStyle from "./fixtures/game-style.js";
@@ -20,6 +21,7 @@ const contracts = [
   { name: "public question", validate: validatePublicQuestion, examples: publicQuestion },
   { name: "progress", validate: validateProgress, examples: progress },
   { name: "skill pack", validate: validatePack, examples: pack },
+  { name: "answer result", validate: validateAnswerResult, examples: answerResult },
 ];
 
 test("validatePack runs each skill's generator with 5 seeds at every level", () => {
@@ -36,6 +38,7 @@ const junk = [undefined, null, 42, "text", [], {}, { get schemaVersion() { throw
 for (const { name, validate, examples } of contracts) {
   test(`the good ${name} example passes`, () => {
     assert.deepEqual(validate(examples.good), { ok: true, errors: [] });
+    for (const other of examples.alsoGood ?? []) assert.deepEqual(validate(other), { ok: true, errors: [] });
   });
 
   for (const example of examples.bad) {

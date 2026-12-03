@@ -156,6 +156,8 @@ Returned by `engine.answer(questionId, response)`:
 }
 ```
 
+**`firstTry`** is true only when the answer is correct on the first attempt. Every wrong answer, and every correct answer after a hint, has `firstTry: false`.
+
 **Hint ladder:** 1st miss → `nudge` (mistake-specific if known) · 2nd miss → `hint` · 3rd miss → `worked`, and `next` becomes `retry-similar`. The engine then serves a similar question (same skill and level, new seed) and adds the missed one to the try-again queue.
 
 ---

@@ -367,6 +367,73 @@ export const validatePublicQuestion = validator("The public question", (q, repor
 /** The only fields a public question may have (D-019). */
 const PUBLIC_FIELDS = ["id", "skillId", "level", "widget", "prompt", "data", "choices"];
 
+// ---------- 3. Answer result and hint ----------
+
+/** Which kind of hint goes with each level of the hint ladder. */
+const HINT_KINDS = /** @type {Record<number, string>} */ ({ 1: "nudge", 2: "hint", 3: "worked" });
+const NEXT_STEPS = ["same-question", "retry-similar", "next-question"];
+
+/** @param {Report} report @param {unknown} hint @param {string} label */
+function checkHint(report, hint, label) {
+  if (!isPlainObject(hint)) return report.add("hint", `must be a hint object, but got ${describe(hint)}`);
+  const expectedKind = HINT_KINDS[hint.level];
+  if (expectedKind === undefined) report.add("hint.level", `must be 1, 2 or 3, but got ${describe(hint.level)}`);
+  else if (hint.kind !== expectedKind) report.add("hint.kind", `must be "${expectedKind}" for a level ${hint.level} hint, but got ${describe(hint.kind)}`);
+  checkText(report, hint, "hint", "text", label);
+  if (hint.kind === "worked") {
+    const steps = hint.steps;
+    if (!Array.isArray(steps) || steps.length === 0 || steps.some((step) => typeof step !== "string" || step.trim() === "")) {
+      report.add("hint.steps", `must be a list of steps (text) for a worked example, but got ${describe(steps)}`);
+    }
+  } else if (hint.steps !== null) {
+    report.add("hint.steps", `must be null unless the hint is a worked example, but got ${describe(hint.steps)}`);
+  }
+}
+
+export const validateAnswerResult = validator("The answer result", (r, report, label) => {
+  for (const key of ["correct", "firstTry"]) {
+    if (r[key] === undefined) missing(report, "", key, label);
+    else if (typeof r[key] !== "boolean") report.add(key, `must be true or false, but got ${describe(r[key])}`);
+  }
+  if (r.firstTry === true && r.correct === false) report.add("firstTry", "can only be true when correct is true (it means right on the first attempt)");
+
+  if (!("mistakeId" in r)) missing(report, "", "mistakeId", label);
+  else if (r.mistakeId !== null && !isId(r.mistakeId)) report.add("mistakeId", `must be a mistake id like "same-numerator", or null, but got ${describe(r.mistakeId)}`);
+  else if (r.correct === true && r.mistakeId !== null) report.add("mistakeId", "must be null when the answer is correct");
+
+  const hint = r.hint;
+  if (!("hint" in r)) missing(report, "", "hint", label);
+  else if (r.correct === true && hint !== null) report.add("hint", "must be null when the answer is correct");
+  else if (r.correct === false && hint === null) report.add("hint", "must be given when the answer is wrong (the hint ladder)");
+  else if (r.correct === false) checkHint(report, hint, label);
+
+  const next = r.next;
+  if (next === undefined) missing(report, "", "next", label);
+  else if (!NEXT_STEPS.includes(next)) report.add("next", `must be "same-question", "retry-similar" or "next-question", but got ${describe(next)}`);
+  else {
+    const level = isPlainObject(hint) ? hint.level : undefined;
+    const [expected, when] =
+      r.correct === true ? ["next-question", "after a correct answer"]
+      : level === 3 ? ["retry-similar", "after the worked example (the third miss)"]
+      : level === 1 || level === 2 ? ["same-question", "after a nudge or hint, so the player can try again"]
+      : [null, ""];
+    if (expected !== null && next !== expected) report.add("next", `must be "${expected}" ${when}, but got ${describe(next)}`);
+  }
+
+  const progress = r.progress;
+  if (progress === undefined) missing(report, "", "progress", label);
+  else if (!isPlainObject(progress)) report.add("progress", `must be an object, but got ${describe(progress)}`);
+  else {
+    checkSkillId(report, progress, "progress", "skillId", label);
+    checkWhole(report, progress, "progress", "level", label, 1);
+    if (!STATUSES.includes(progress.status)) report.add("progress.status", `must be "new", "learning" or "mastered", but got ${describe(progress.status)}`);
+    const recent = progress.recent;
+    if (!Array.isArray(recent) || recent.length > 5 || recent.some((x) => typeof x !== "boolean")) {
+      report.add("progress.recent", `must be a list of up to 5 true/false results, but got ${describe(recent)}`);
+    }
+  }
+});
+
 // ---------- 5. Widget ----------
 
 export const validateWidget = validator("The widget", (widget, report, label) => {
