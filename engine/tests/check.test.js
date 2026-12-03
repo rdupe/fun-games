@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isId, isHexColour, isPlainObject, sameValue, describe, at, createReport } from "../lib/check.js";
+import { isId, isSkillId, isHexColour, isPlainObject, sameValue, describe, at, createReport } from "../lib/check.js";
 
 test("isId accepts lowercase words joined by single dashes", () => {
   for (const ok of ["fractions", "lightning-league", "level-2", "a1"]) assert.equal(isId(ok), true, ok);
@@ -47,6 +47,16 @@ test("at builds the exact location of a field", () => {
   assert.equal(at("skills", 0), "skills[0]");
   assert.equal(at("skills[0]", "mistakes"), "skills[0].mistakes");
   assert.equal(at("skills[0].mistakes", "same-numerator"), "skills[0].mistakes.same-numerator");
+});
+
+test("at puts names with dots or spaces in brackets, so the location stays clear", () => {
+  assert.equal(at("profiles.Striker.skills", "fractions.equivalent"), 'profiles.Striker.skills["fractions.equivalent"]');
+  assert.equal(at("profiles", "Super Striker"), 'profiles["Super Striker"]');
+});
+
+test("isSkillId accepts <pack>.<skill> made of two valid ids", () => {
+  for (const ok of ["fractions.equivalent", "demo.add", "number-sense.place-value"]) assert.equal(isSkillId(ok), true, ok);
+  for (const bad of ["fractions", "Fractions.Equivalent", "a.b.c", ".add", "demo.", 7, null]) assert.equal(isSkillId(bad), false, String(bad));
 });
 
 test("createReport collects problems as sentences and returns { ok, errors }", () => {

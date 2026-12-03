@@ -1,14 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { validateWorld, validateWidget, validateGameStyle } from "../validate.js";
+import {
+  validateWorld, validateWidget, validateGameStyle,
+  validateQuestion, validatePublicQuestion, validateProgress,
+} from "../validate.js";
 import * as world from "./fixtures/world.js";
 import * as widget from "./fixtures/widget.js";
 import * as gameStyle from "./fixtures/game-style.js";
+import * as question from "./fixtures/question.js";
+import * as publicQuestion from "./fixtures/public-question.js";
+import * as progress from "./fixtures/progress.js";
 
 const contracts = [
   { name: "world", validate: validateWorld, examples: world },
   { name: "widget", validate: validateWidget, examples: widget },
   { name: "game style", validate: validateGameStyle, examples: gameStyle },
+  { name: "question", validate: validateQuestion, examples: question },
+  { name: "public question", validate: validatePublicQuestion, examples: publicQuestion },
+  { name: "progress", validate: validateProgress, examples: progress },
 ];
 
 const junk = [undefined, null, 42, "text", [], {}, { get schemaVersion() { throw new Error("boom"); } }];

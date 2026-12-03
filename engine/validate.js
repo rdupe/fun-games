@@ -2,7 +2,7 @@
 // Each returns { ok, errors }, where errors are plain sentences naming the exact spot.
 // They never throw: bad input is reported, not crashed on.
 
-import { isId, isHexColour, isPlainObject, describe, at, createReport } from "./lib/check.js";
+import { isId, isSkillId, isHexColour, isPlainObject, sameValue, describe, at, createReport } from "./lib/check.js";
 
 /** @typedef {import("./types.js").ValidationResult} ValidationResult */
 /** @typedef {ReturnType<typeof createReport>} Report */
@@ -70,12 +70,120 @@ function checkFunction(report, obj, key, label) {
   else if (typeof obj[key] !== "function") report.add(key, `must be a function, but got ${describe(obj[key])}`);
 }
 
+/** A whole number of at least `min`. @param {Report} report @param {Obj} obj @param {string} path @param {string} key @param {string} label @param {number} min */
+function checkWhole(report, obj, path, key, label, min) {
+  const value = obj[key];
+  if (value === undefined) missing(report, path, key, label);
+  else if (!Number.isInteger(value) || value < min) {
+    const range = min === -Infinity ? "a whole number" : `a whole number from ${min} up`;
+    report.add(at(path, key), `must be ${range}, but got ${describe(value)}`);
+  }
+}
+
+/** @param {Report} report @param {Obj} obj @param {string} path @param {string} key @param {string} label */
+function checkSkillId(report, obj, path, key, label) {
+  const value = obj[key];
+  if (value === undefined) missing(report, path, key, label);
+  else if (!isSkillId(value)) report.add(at(path, key), `must be a skill id like "fractions.equivalent", but got ${describe(value)}`);
+}
+
+/** Show a value exactly, for messages about answers. @param {unknown} value */
+function show(value) {
+  try {
+    return JSON.stringify(value) ?? describe(value);
+  } catch {
+    return describe(value);
+  }
+}
+
 /** @param {Report} report @param {unknown} value @param {string} path */
 function checkWidgetType(report, value, path) {
   if (!KNOWN_WIDGETS.includes(/** @type {any} */ (value))) {
     report.add(path, `must be one of the known widget types (${KNOWN_WIDGETS.join(", ")}), but got ${describe(value)}`);
   }
 }
+
+// ---------- 2. Question and public question ----------
+
+/**
+ * The checks every full question needs. Also used by validatePack for generated questions,
+ * which don't have an id or seed yet.
+ * @param {Report} report @param {Obj} q @param {string} path @param {string} label
+ * @param {{ withIdAndSeed: boolean }} options
+ */
+function checkQuestionFields(report, q, path, label, { withIdAndSeed }) {
+  if (withIdAndSeed) {
+    checkText(report, q, path, "id", label);
+    checkWhole(report, q, path, "seed", label, -Infinity);
+  }
+  checkSkillId(report, q, path, "skillId", label);
+  checkWhole(report, q, path, "level", label, 1);
+  if (q.widget === undefined) missing(report, path, "widget", label);
+  else checkWidgetType(report, q.widget, at(path, "widget"));
+  checkText(report, q, path, "prompt", label);
+  if (q.data === undefined) missing(report, path, "data", label);
+  else if (!isPlainObject(q.data)) report.add(at(path, "data"), `must be an object (use {} if there's nothing extra), but got ${describe(q.data)}`);
+  if (q.answer === undefined) missing(report, path, "answer", label);
+
+  const choices = q.choices;
+  const where = at(path, "choices");
+  if (choices === undefined) {
+    if (q.widget === "multiple-choice") missing(report, path, "choices", label);
+    return;
+  }
+  if (!Array.isArray(choices)) return report.add(where, `must be a list, but got ${describe(choices)}`);
+  if (choices.length < 2) report.add(where, `needs at least 2 choices, but has ${choices.length}`);
+  const ids = new Set();
+  const correct = [];
+  choices.forEach((choice, i) => {
+    const p = at(where, i);
+    if (!isPlainObject(choice)) return report.add(p, `must be an object, but got ${describe(choice)}`);
+    checkText(report, choice, p, "id", label);
+    if (ids.has(choice.id)) report.add(at(p, "id"), `is "${choice.id}", which another choice already uses; choice ids must be unique`);
+    ids.add(choice.id);
+    checkText(report, choice, p, "label", label);
+    if (!("value" in choice)) missing(report, p, "value", label);
+    if (!("mistakeId" in choice)) report.add("", `${p} is missing "mistakeId" (use null for the correct choice or a plain wrong answer)`);
+    else if (choice.mistakeId !== null && !isId(choice.mistakeId)) {
+      report.add(at(p, "mistakeId"), `must be a mistake id like "same-numerator", or null, but got ${describe(choice.mistakeId)}`);
+    }
+    if ("value" in choice && sameValue(choice.value, q.answer)) correct.push(choice.id);
+  });
+  if (q.answer !== undefined && correct.length === 0) report.add(where, `has no correct choice: no choice's value equals the answer ${show(q.answer)}`);
+  if (correct.length > 1) {
+    report.add(where, `has ${correct.length} correct choices (${correct.join(", ")}); exactly one choice's value may equal the answer`);
+  }
+}
+
+export const validateQuestion = validator("The question", (q, report, label) => {
+  checkQuestionFields(report, q, "", label, { withIdAndSeed: true });
+});
+
+export const validatePublicQuestion = validator("The public question", (q, report, label) => {
+  checkText(report, q, "", "id", label);
+  checkSkillId(report, q, "", "skillId", label);
+  checkWhole(report, q, "", "level", label, 1);
+  if (q.widget === undefined) missing(report, "", "widget", label);
+  else checkWidgetType(report, q.widget, "widget");
+  checkText(report, q, "", "prompt", label);
+  if (q.data === undefined) missing(report, "", "data", label);
+  else if (!isPlainObject(q.data)) report.add("data", `must be an object, but got ${describe(q.data)}`);
+  if ("answer" in q) report.add("answer", "must not be in a public question: games never see answers");
+  if ("seed" in q) report.add("seed", "must not be in a public question: a game could use it to rebuild the answer");
+
+  const choices = q.choices;
+  if (choices === undefined) return;
+  if (!Array.isArray(choices)) return report.add("choices", `must be a list, but got ${describe(choices)}`);
+  choices.forEach((choice, i) => {
+    const p = at("choices", i);
+    if (!isPlainObject(choice)) return report.add(p, `must be an object, but got ${describe(choice)}`);
+    checkText(report, choice, p, "id", label);
+    checkText(report, choice, p, "label", label);
+    for (const secret of ["value", "mistakeId"]) {
+      if (secret in choice) report.add(at(p, secret), "must not be in a public question: it gives the answer away");
+    }
+  });
+});
 
 // ---------- 5. Widget ----------
 
@@ -158,5 +266,78 @@ export const validateWorld = validator("The world", (world, report, label) => {
   if (sounds !== undefined) {
     if (!isPlainObject(sounds)) report.add("sounds", `must be an object of sound files, but got ${describe(sounds)}`);
     else for (const key of Object.keys(sounds)) checkText(report, sounds, "sounds", key, label);
+  }
+});
+
+// ---------- 8. Progress data ----------
+
+const STATUSES = ["new", "learning", "mastered"];
+
+/** Is this a real calendar date written "YYYY-MM-DD"? @param {unknown} value */
+function isDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
+/** @param {Report} report @param {Obj} s @param {string} path @param {string} label */
+function checkSkillProgress(report, s, path, label) {
+  checkWhole(report, s, path, "level", label, 1);
+  if (s.status === undefined) missing(report, path, "status", label);
+  else if (!STATUSES.includes(s.status)) report.add(at(path, "status"), `must be "new", "learning" or "mastered", but got ${describe(s.status)}`);
+
+  const recent = s.recent;
+  if (recent === undefined) missing(report, path, "recent", label);
+  else if (!Array.isArray(recent)) report.add(at(path, "recent"), `must be a list of true/false results, but got ${describe(recent)}`);
+  else {
+    if (recent.length > 5) report.add(at(path, "recent"), `has ${recent.length} results; it keeps only the last 5`);
+    recent.forEach((r, i) => { if (typeof r !== "boolean") report.add(at(at(path, "recent"), i), `must be true or false, but got ${describe(r)}`); });
+  }
+
+  const tryAgain = s.tryAgain;
+  if (tryAgain === undefined) missing(report, path, "tryAgain", label);
+  else if (!Array.isArray(tryAgain)) report.add(at(path, "tryAgain"), `must be a list, but got ${describe(tryAgain)}`);
+  else {
+    tryAgain.forEach((item, i) => {
+      const p = at(at(path, "tryAgain"), i);
+      if (!isPlainObject(item)) return report.add(p, `must be an object, but got ${describe(item)}`);
+      checkWhole(report, item, p, "seed", label, -Infinity);
+      checkWhole(report, item, p, "level", label, 1);
+      checkWhole(report, item, p, "dueAfter", label, 0);
+    });
+  }
+
+  const mistakes = s.mistakes;
+  if (mistakes === undefined) missing(report, path, "mistakes", label);
+  else if (!isPlainObject(mistakes)) report.add(at(path, "mistakes"), `must be an object of counts, but got ${describe(mistakes)}`);
+  else {
+    for (const id of Object.keys(mistakes)) {
+      if (!isId(id)) report.add(at(at(path, "mistakes"), id), `is not a mistake id like "same-numerator"`);
+      checkWhole(report, mistakes, at(path, "mistakes"), id, label, 0);
+    }
+  }
+
+  if (s.lastPlayed === undefined) missing(report, path, "lastPlayed", label);
+  else if (!isDate(s.lastPlayed)) report.add(at(path, "lastPlayed"), `must be a date written YYYY-MM-DD (like "2026-12-05"), but got ${describe(s.lastPlayed)}`);
+}
+
+export const validateProgress = validator("The progress data", (data, report, label) => {
+  checkSchemaVersion(report, data, label);
+  const profiles = data.profiles;
+  if (profiles === undefined) return missing(report, "", "profiles", label);
+  if (!isPlainObject(profiles)) return report.add("profiles", `must be an object keyed by nickname, but got ${describe(profiles)}`);
+  for (const [nickname, profile] of Object.entries(profiles)) {
+    const p = at("profiles", nickname);
+    if (nickname.trim() === "") report.add(p, "needs a nickname");
+    if (!isPlainObject(profile)) { report.add(p, `must be an object, but got ${describe(profile)}`); continue; }
+    if (profile.skills === undefined) { missing(report, p, "skills", label); continue; }
+    if (!isPlainObject(profile.skills)) { report.add(at(p, "skills"), `must be an object keyed by skill id, but got ${describe(profile.skills)}`); continue; }
+    for (const [skillId, skill] of Object.entries(profile.skills)) {
+      const sp = at(at(p, "skills"), skillId);
+      if (!isSkillId(skillId)) report.add(sp, `is not a skill id like "fractions.equivalent"`);
+      if (!isPlainObject(skill)) report.add(sp, `must be an object, but got ${describe(skill)}`);
+      else checkSkillProgress(report, skill, sp, label);
+    }
   }
 });

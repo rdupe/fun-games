@@ -14,6 +14,17 @@ export function isId(value) {
 }
 
 /**
+ * Is this a skill id: "<pack>.<skill>", two valid ids joined by a dot (like "fractions.equivalent")?
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+export function isSkillId(value) {
+  if (typeof value !== "string") return false;
+  const parts = value.split(".");
+  return parts.length === 2 && parts.every(isId);
+}
+
+/**
  * Is this a hex colour like "#1E88E5" or "#FFF"?
  * @param {unknown} value
  * @returns {boolean}
@@ -69,12 +80,14 @@ export function describe(value) {
 /**
  * Build the location of a field for error messages:
  * at("skills", 0) → "skills[0]", at("skills[0]", "mistakes") → "skills[0].mistakes".
+ * Names with dots or spaces go in brackets: at("skills", "demo.add") → 'skills["demo.add"]'.
  * @param {string} path  Where we are so far ("" at the top).
  * @param {string | number} key  The next field name or list position.
  * @returns {string}
  */
 export function at(path, key) {
   if (typeof key === "number") return `${path}[${key}]`;
+  if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(key)) return `${path}[${JSON.stringify(key)}]`;
   return path === "" ? key : `${path}.${key}`;
 }
 
