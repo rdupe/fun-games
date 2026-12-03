@@ -1,13 +1,33 @@
-// Choosing what to ask next. This file holds the try-again queue (D-026, D-027); chooseNext comes in
-// the next step. A question missed on its first try goes on its skill's try-again list and comes back
-// after 3 more questions (any skill), as a similar question with new numbers (D-031).
-// Nothing here changes the progress it is given: every function returns new progress.
+// Choosing what to ask next (D-028):
+//   1. the similar retry after a worked example
+//   2. a due try-again item: a question missed on its first try, back after 3 more questions (D-026),
+//      as a similar question with new numbers at the skill's current level (D-031)
+//   3. otherwise about 90% the current skill (the first one not mastered whose prerequisites are),
+//      10% review of a mastered skill
+// The scheduler picks the seed too (D-032), so it never serves the same numbers twice in a row.
+// All randomness comes from the rng it is given, and nothing here changes the progress it is given.
 
+import { createRng } from "./rng.js";
+import { MAX_SEED } from "./questions.js";
+
+/** @typedef {import("./types.js").Skill} Skill */
 /** @typedef {import("./types.js").SkillProgress} SkillProgress */
+/** @typedef {import("./rng.js").Rng} Rng */
 /** @typedef {{ seed: number, level: number, dueAfter: number }} TryAgainItem */
+/** @typedef {{ skillId: string, level: number, seed: number }} Served  A question by its recipe. */
+/**
+ * @typedef {object} Choice  What to ask next.
+ * @property {string} skillId
+ * @property {number} level
+ * @property {"retry" | "try-again" | "current" | "review"} source
+ * @property {number} seed
+ * @property {{ seed: number, level: number }} [missed]  For "try-again": the question it brings back.
+ */
 
 export const TRY_AGAIN_GAP = 3;
 export const TRY_AGAIN_MAX = 10;
+export const REVIEW_SHARE = 0.1;
+const NEW_NUMBER_TRIES = 50;
 
 /**
  * Put a missed question on the skill's try-again list. When the list is full, the oldest item drops off.
@@ -55,4 +75,72 @@ export function nextDue(skills, order) {
  */
 export function takeTryAgain(state, index) {
   return { ...state, tryAgain: state.tryAgain.filter((_, i) => i !== index) };
+}
+
+/** The numbers in a question's prompt, sorted, so "1 + 2" and "2 + 1" count as the same numbers. @param {Skill} skill @param {Served} q */
+function numbersIn(skill, { level, seed }) {
+  const { prompt } = skill.generate(createRng(seed), level);
+  return (prompt.match(/\d+/g) ?? []).map(Number).sort((a, b) => a - b).join(",");
+}
+
+/**
+ * A seed whose question has different numbers from each question in `avoid` (same skill only).
+ * Gives up after a few tries, so a skill with very few questions can never get stuck.
+ * @param {Rng} rng @param {Skill} skill @param {number} level @param {(Served | null)[]} avoid
+ */
+function freshSeed(rng, skill, level, avoid) {
+  const taken = new Set(avoid.filter((q) => q?.skillId === skill.id).map((q) => numbersIn(skill, /** @type {Served} */ (q))));
+  let seed = rng.int(0, MAX_SEED);
+  for (let i = 1; i < NEW_NUMBER_TRIES && taken.has(numbersIn(skill, { skillId: skill.id, level, seed })); i++) seed = rng.int(0, MAX_SEED);
+  return seed;
+}
+
+/**
+ * Choose the next question.
+ * @param {object} input
+ * @param {Skill[]} input.skills  The pack's skills, in pack order.
+ * @param {Record<string, SkillProgress>} input.progress  This player's progress, by skill id.
+ * @param {Rng} input.rng
+ * @param {{ skillId: string, level: number } | null} [input.retry]  Set after a worked example.
+ * @param {Served | null} [input.last]  The question just served, so its numbers aren't repeated.
+ * @returns {Choice | null}  Null if no skill can be offered.
+ */
+export function chooseNext({ skills, progress, rng, retry = null, last = null }) {
+  const isMastered = (/** @type {string} */ id) => progress[id]?.status === "mastered";
+  const levelOf = (/** @type {Skill} */ skill) => progress[skill.id]?.level ?? 1;
+  const open = skills.filter((s) => s.prerequisites.every(isMastered));
+  /** @param {Skill} skill @param {number} level @param {Choice["source"]} source @param {Served | null} also */
+  const choose = (skill, level, source, also) => ({ skillId: skill.id, level, source, seed: freshSeed(rng, skill, level, [last, also]) });
+
+  const retrySkill = retry && skills.find((s) => s.id === retry.skillId);
+  if (retry && retrySkill) return choose(retrySkill, retry.level, "retry", null);
+
+  const due = nextDue(progress, open.map((s) => s.id));
+  if (due) {
+    const skill = /** @type {Skill} */ (open.find((s) => s.id === due.skillId));
+    const missed = { seed: due.item.seed, level: due.item.level };
+    return { ...choose(skill, levelOf(skill), "try-again", { skillId: skill.id, ...missed }), missed };
+  }
+
+  const current = open.find((s) => !isMastered(s.id));
+  const reviewable = skills.filter((s) => isMastered(s.id));
+  if (!current && reviewable.length === 0) return null;
+  const review = !current || (reviewable.length > 0 && rng.next() < REVIEW_SHARE);
+  const skill = review ? rng.pick(reviewable) : /** @type {Skill} */ (current);
+  return choose(skill, levelOf(skill), review ? "review" : "current", null);
+}
+
+/**
+ * Progress after a question is served: a served try-again item leaves its list, and every item counts down.
+ * @param {Record<string, SkillProgress>} progress @param {Choice} choice
+ * @returns {Record<string, SkillProgress>}
+ */
+export function afterServing(progress, choice) {
+  let next = progress;
+  const state = progress[choice.skillId];
+  if (choice.source === "try-again" && choice.missed && state) {
+    const index = state.tryAgain.findIndex((i) => i.seed === choice.missed?.seed && i.level === choice.missed?.level);
+    if (index >= 0) next = { ...progress, [choice.skillId]: takeTryAgain(state, index) };
+  }
+  return countDown(next);
 }
