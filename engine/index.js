@@ -37,10 +37,7 @@ function packProblems(packs) {
   const skills = /** @type {SkillPack[]} */ (packs).flatMap((p) => p.skills);
   const ids = skills.map((s) => s.id);
   ids.forEach((id, i) => { if (ids.indexOf(id) !== i) problems.push(`the skill "${id}" is in more than one pack`); });
-  for (const s of skills) {
-    for (const p of s.prerequisites) if (!ids.includes(p)) problems.push(`"${s.id}" needs "${p}", which isn't in any of these packs`);
-  }
-  return problems;
+  return problems; // validatePack already checks each prerequisite is a skill in its own pack
 }
 
 /** @param {import("./types.js").EngineOptions} options @returns {import("./types.js").EngineAPI} */
