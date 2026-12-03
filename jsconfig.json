@@ -15,5 +15,5 @@
     "curriculum/**/*.js",
     "parent/**/*.js"
   ],
-  "exclude": ["engine/tests/**", "node_modules"]
+  "exclude": ["engine/tests/**", "widgets/tests/**", "node_modules"]
 }
