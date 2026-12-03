@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Arcade practice</title>
+  <style>
+    body { font: 18px/1.5 system-ui, sans-serif; margin: 0 auto; padding: 16px; max-width: 760px; background: #f7f7f7; color: #111; }
+    h1 { font-size: 24px; margin: 0 0 4px; }
+    h2 { font-size: 20px; margin: 0 0 8px; }
+    .note { color: #555; margin: 0 0 12px; }
+    .card { background: #fff; border-radius: 16px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); }
+    label { display: grid; gap: 4px; margin-bottom: 12px; }
+    input, select, textarea { font: inherit; min-height: 48px; padding: 4px 12px; border-radius: 10px; border: 2px solid #555; box-sizing: border-box; max-width: 100%; }
+    textarea { width: 100%; min-height: 96px; font: 14px/1.4 ui-monospace, monospace; }
+    button { font: inherit; min-height: 48px; padding: 8px 20px; border-radius: 12px; border: 2px solid #1e66c9; background: #fff; color: #1e66c9; cursor: pointer; margin: 4px 8px 4px 0; }
+    button.primary { background: #1e66c9; color: #fff; }
+    button.danger { border-color: #b00020; color: #b00020; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 4px solid #ffb300; outline-offset: 2px; }
+    #slot { min-height: 200px; }
+    #feedback { min-height: 1.5em; font-weight: 600; margin: 16px 0 8px; }
+    .right { color: #1b7f3a; } .wrong { color: #b35c00; }
+    .message { font-weight: 600; }
+    .message.bad { color: #b00020; }
+    table { border-collapse: collapse; width: 100%; font-size: 16px; }
+    th, td { text-align: left; border-bottom: 1px solid #ddd; padding: 6px 4px; vertical-align: top; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <h1>Arcade practice</h1>
+  <p class="note">A plain practice page on the real engine with the fractions pack. Progress is saved in this browser. <span id="seed"></span></p>
+
+  <div class="card" id="setup">
+    <label>Your nickname <input id="nickname" maxlength="20" autocomplete="off" placeholder="like Striker"></label>
+    <label>Skill <select id="skill"></select></label>
+    <button id="start" class="primary">Start a round</button>
+    <p id="setup-message" class="message bad" role="alert"></p>
+  </div>
+
+  <div class="card" id="round" hidden>
+    <p id="progress"></p>
+    <div id="slot"></div>
+    <p id="feedback" aria-live="polite"></p>
+    <button id="next" class="primary" hidden>Next question</button>
+    <div id="summary" hidden></div>
+  </div>
+
+  <div class="card">
+    <h2>My progress</h2>
+    <button id="copy">Copy my progress code</button>
+    <button id="show-load">Load a progress code</button>
+    <button id="reset" class="danger">Reset this profile</button>
+    <div id="load-box" hidden>
+      <label>Paste a progress code <textarea id="code-in" spellcheck="false"></textarea></label>
+      <button id="load" class="primary">Load it</button>
+    </div>
+    <div id="confirm-box" hidden role="group" aria-labelledby="confirm-text">
+      <p id="confirm-text" class="message"></p>
+      <button id="confirm-yes" class="danger">Yes, reset it</button>
+      <button id="confirm-no" class="primary">No, keep it</button>
+    </div>
+    <textarea id="code-out" readonly hidden aria-label="Your progress code"></textarea>
+    <p id="progress-message" class="message" role="status"></p>
+  </div>
+
+  <div class="card">
+    <button id="parent-toggle" aria-expanded="false" aria-controls="parent">Parent panel</button>
+    <div id="parent" hidden>
+      <p class="note">For grown-ups: what the engine has saved for this nickname.</p>
+      <table>
+        <thead><tr><th>Skill</th><th>Status</th><th>Level</th><th>Last 5 first tries</th><th>Try-again queue</th><th>Mistakes</th></tr></thead>
+        <tbody id="parent-rows"></tbody>
+      </table>
+      <p id="parent-problems" class="note"></p>
+    </div>
+  </div>
+
+  <script type="module">
+    import { createEngine } from "../engine/index.js";
+    import { localStore } from "../engine/adapters/local-storage.js";
+    import { encodeProgress } from "../engine/store.js";
+    import { isNickname } from "../engine/lib/check.js";
+    import fractions from "../lessons/fractions/pack.js";
+    import multipleChoice from "../widgets/multiple-choice.js";
+    import numberEntry from "../widgets/number-entry.js";
+    import fractionBar from "../widgets/fraction-bar.js";
+
+    const widgets = { "multiple-choice": multipleChoice, "number-entry": numberEntry, "fraction-bar": fractionBar };
+    const ROUND_LENGTH = 10;
+    const $ = (id) => document.getElementById(id);
+    const skills = fractions.skills;
+    const titleOf = (id) => skills.find((s) => s.id === id)?.title ?? id;
+
+    // Add ?seed=123 to the address to replay exactly the same questions.
+    const seed = Number(new URLSearchParams(location.search).get("seed")) || Date.now() % 4294967296;
+    $("seed").textContent = `Seed ${seed}.`;
+
+    const store = localStore(); // the real "arcade.progress", so the Parent panel shows real progress
+    const engine = createEngine({ packs: [fractions], store, seed });
+    window.harness = { engine, question: null }; // public question only, for checking the page by hand
+
+    for (const s of skills) $("skill").append(new Option(s.title, s.id));
+    try { $("nickname").value = localStorage.getItem("arcade.harness.nickname") ?? ""; } catch { /* storage blocked: fine */ }
+
+    let widget = null;
+    let question = null;
+    let number = 0;
+    let profile = null;
+
+    // ---------- Playing a round ----------
+
+    function startRound() {
+      const name = $("nickname").value.trim();
+      if (!isNickname(name)) {
+        $("setup-message").textContent = "Pick a nickname: 1 to 20 letters, numbers or spaces.";
+        return $("nickname").focus();
+      }
+      $("setup-message").textContent = "";
+      profile = name;
+      try { localStorage.setItem("arcade.harness.nickname", name); } catch { /* fine */ }
+      engine.start({ profile, skillId: $("skill").value, roundLength: ROUND_LENGTH });
+      number = 0;
+      $("setup").hidden = true;
+      $("round").hidden = false;
+      $("summary").hidden = true;
+      $("slot").hidden = false;
+      showNext();
+    }
+
+    function showNext() {
+      widget?.destroy();
+      $("next").hidden = true;
+      $("feedback").textContent = "";
+      question = engine.next();
+      window.harness.question = question;
+      refreshParent();
+      if (!question) return; // the roundEnd event shows the summary
+      number += 1;
+      $("progress").textContent = `Question ${number} of ${ROUND_LENGTH} · ${titleOf(question.skillId)}, level ${question.level}`;
+      widget = widgets[question.widget].mount($("slot"), question, { onAnswer });
+    }
+
+    function onAnswer(response) {
+      const result = engine.answer(question.id, response);
+      refreshParent();
+      const feedback = $("feedback");
+      if (result.correct) {
+        feedback.className = "right";
+        feedback.textContent = result.firstTry ? "Correct, first try!" : "Correct!";
+        return offerNext();
+      }
+      widget.showHint(result.hint);
+      feedback.className = "wrong";
+      if (result.next === "same-question") {
+        feedback.textContent = "Not quite. Have another go.";
+        widget.unlock();
+      } else {
+        feedback.textContent = "Let's try a similar one.";
+        offerNext();
+      }
+    }
+
+    function offerNext() {
+      $("next").hidden = false;
+      $("next").focus();
+    }
+
+    engine.on("roundEnd", ({ summary }) => {
+      widget?.destroy();
+      $("slot").hidden = true;
+      $("progress").textContent = "Round over!";
+      const box = $("summary");
+      box.hidden = false;
+      box.replaceChildren();
+      const lines = [...summary.greatAt, ...summary.practiseNext].map((item) => item.text);
+      for (const text of lines.length ? lines : ["Nice playing! Keep going next time."]) {
+        const p = document.createElement("p");
+        p.textContent = text;
+        box.append(p);
+      }
+      const again = document.createElement("button");
+      again.className = "primary";
+      again.textContent = "Play another round";
+      again.addEventListener("click", () => { $("round").hidden = true; $("setup").hidden = false; $("start").focus(); });
+      box.append(again);
+      again.focus();
+    });
+
+    // ---------- Progress codes and reset ----------
+
+    const say = (text, bad = false) => { $("progress-message").textContent = text; $("progress-message").className = bad ? "message bad" : "message"; };
+    const nameNow = () => profile ?? $("nickname").value.trim();
+
+    $("copy").addEventListener("click", async () => {
+      const code = engine.exportProgress();
+      $("code-out").value = code;
+      $("code-out").hidden = false;
+      try {
+        await navigator.clipboard.writeText(code);
+        say("Copied! Paste it on the other computer and press \"Load a progress code\".");
+      } catch {
+        $("code-out").select();
+        say("Here's your code. Select it and copy it (Ctrl+C).");
+      }
+    });
+
+    $("show-load").addEventListener("click", () => { $("load-box").hidden = false; $("code-in").focus(); });
+    $("load").addEventListener("click", () => {
+      try {
+        engine.importProgress($("code-in").value);
+        say("Loaded! Your progress is here now.");
+        $("load-box").hidden = true;
+        $("code-in").value = "";
+        refreshParent();
+      } catch (error) {
+        say(error.message, true); // "That code doesn't look right. Check it and try again."
+      }
+    });
+
+    $("reset").addEventListener("click", () => {
+      const name = nameNow();
+      if (!isNickname(name)) return say("Type your nickname first, so we know which progress to reset.", true);
+      $("confirm-text").textContent = `Reset all of ${name}'s progress on this browser? This can't be undone.`;
+      $("confirm-box").hidden = false;
+      $("confirm-no").focus();
+    });
+    $("confirm-no").addEventListener("click", () => { $("confirm-box").hidden = true; say("Nothing was changed."); $("reset").focus(); });
+    $("confirm-yes").addEventListener("click", () => {
+      const name = nameNow();
+      // Importing a code with an empty profile replaces just that profile (D-035); others stay.
+      engine.importProgress(encodeProgress({ schemaVersion: 1, profiles: { [name]: { skills: {} } } }));
+      $("confirm-box").hidden = true;
+      say(`${name}'s progress was reset.`);
+      refreshParent();
+      $("reset").focus();
+    });
+
+    // ---------- Parent panel ----------
+
+    $("parent-toggle").addEventListener("click", () => {
+      const open = $("parent").hidden;
+      $("parent").hidden = !open;
+      $("parent-toggle").setAttribute("aria-expanded", String(open));
+      refreshParent();
+    });
+
+    function refreshParent() {
+      if ($("parent").hidden) return;
+      const saved = store.load();
+      const mine = saved?.profiles?.[nameNow()]?.skills ?? {};
+      const rows = skills.map((skill) => {
+        const s = mine[skill.id];
+        const cells = s
+          ? [
+              skill.title,
+              s.status,
+              `${s.level} of ${skill.levels.length}`,
+              s.recent.length ? s.recent.map((r) => (r ? "✓ right" : "✗ missed")).join(", ") : "none yet at this level",
+              s.tryAgain.length ? s.tryAgain.map((i) => (i.dueAfter === 0 ? "due now" : `in ${i.dueAfter}`)).join(", ") : "empty",
+              Object.entries(s.mistakes).map(([id, n]) => `${skill.mistakes[id]?.label ?? id}: ${n}`).join("; ") || "none",
+            ]
+          : [skill.title, "not started", "", "", "", ""];
+        const tr = document.createElement("tr");
+        for (const text of cells) { const td = document.createElement("td"); td.textContent = text; tr.append(td); }
+        return tr;
+      });
+      $("parent-rows").replaceChildren(...rows);
+      const problems = engine.problems();
+      $("parent-problems").textContent = problems.length ? `Problems the engine noticed: ${problems.map((p) => p.message).join(" ")}` : "No problems noticed.";
+    }
+
+    $("start").addEventListener("click", startRound);
+    $("nickname").addEventListener("keydown", (e) => { if (e.key === "Enter") startRound(); });
+    $("next").addEventListener("click", showNext);
+    $("nickname").focus();
+  </script>
+</body>
+</html>
