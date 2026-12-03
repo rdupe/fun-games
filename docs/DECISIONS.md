@@ -70,3 +70,11 @@ No `schemaVersion` bump: nothing uses the contracts yet.
 - `summary()` returns `greatAt` as a list of `{ skillId, title }` and `practiseNext` as a list of `{ skillId, title, mistakeId, label }` (`mistakeId` and `label` are `null` when there's no clear mistake). The engine fills these in kid-readable form so the game never decides anything about teaching. What counts as "great at" is settled in session 6.
 - `createEngine()` takes an optional `now`: a function returning the current time in milliseconds, like `Date.now`. Left out, the engine uses the real clock; tests pass a fake one. This matches the CLAUDE.md rule that time is passed in.
 No `schemaVersion` bump: nothing uses the contracts yet.
+
+## D-019 · Five contract answers from session 2's open questions · 2026-12-02
+1. The CONTRACTS.md example choice "2/2" becomes a plain wrong answer (`mistakeId: null`); real fraction mistakes come from the lesson interview.
+2. A multiple-choice question must have choices (at least 2). Other widgets leave them out.
+3. `lastPlayed` is a real date written YYYY-MM-DD, or `null` when the skill has never been played.
+4. A public question may contain only `id`, `skillId`, `level`, `widget`, `prompt`, `data` and `choices`, and each choice only `id` and `label`. Any other field is rejected. Pack authors still keep answers out of `data`.
+5. Seeds are whole numbers from 0 to 4,294,967,295, so every allowed seed gives its own question sequence.
+To be written into CONTRACTS.md, the validators and their tests in session 3.
