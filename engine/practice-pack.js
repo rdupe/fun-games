@@ -34,7 +34,7 @@ function shadedQuestion(rng, level) {
     skillId: PRACTICE_SKILL_ID,
     level,
     widget: /** @type {const} */ ("multiple-choice"),
-    prompt: `${shaded} of the ${parts} equal parts are shaded. What fraction is shaded?`,
+    prompt: `${shaded} of the ${parts} equal parts ${shaded === 1 ? "is" : "are"} shaded. What fraction is shaded?`,
     data: { shaded, parts },
     answer: { n: shaded, d: parts },
     choices: options.map((option, i) => ({ id: "abcd"[i], label: `${option.value.n}/${option.value.d}`, ...option })),
