@@ -156,9 +156,13 @@ export function runEngineContract(name, makeEngine) {
     assert.deepEqual(fromEvent, summary);
     assert.equal(summary.questions, 2 + servedAfter);
     assert.equal(summary.firstTryCorrect, servedAfter);
-    for (const item of summary.greatAt) assert.deepEqual(Object.keys(item).sort(), ["skillId", "title"]);
+    for (const item of summary.greatAt) {
+      assert.deepEqual(Object.keys(item).sort(), ["skillId", "text", "title"]);
+      assert.ok(typeof item.text === "string" && item.text.length > 0, "a sentence to show (D-037)");
+    }
     for (const item of summary.practiseNext) {
-      assert.deepEqual(Object.keys(item).sort(), ["label", "mistakeId", "skillId", "title"]);
+      assert.deepEqual(Object.keys(item).sort(), ["label", "mistakeId", "skillId", "text", "title"]);
+      assert.ok(typeof item.text === "string" && item.text.length > 0, "a sentence to show (D-037)");
       assert.equal(item.mistakeId === null, item.label === null, "mistakeId and label are both set or both null");
     }
   });

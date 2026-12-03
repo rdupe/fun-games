@@ -182,3 +182,33 @@ test("the same seed gives the same choices", () => {
   assert.deepEqual(run(10), run(10));
   assert.notDeepEqual(run(10), run(11));
 });
+
+// ---------- A round's focus skill (D-038) ----------
+
+test("focus: the named skill is the current skill, even when it isn't first in the pack", () => {
+  const TIMES = addingSkill("demo.times");
+  const rng = createRng(12);
+  for (let i = 0; i < 200; i++) {
+    const choice = chooseNext({ skills: [...SKILLS, TIMES], progress: {}, rng, focus: "demo.times" });
+    assert.deepEqual([choice.skillId, choice.source], ["demo.times", "current"]);
+  }
+});
+
+test("focus: a locked skill practises its first prerequisite that isn't mastered", () => {
+  const choice = chooseNext({ skills: SKILLS, progress: {}, rng: createRng(13), focus: "demo.carry" });
+  assert.deepEqual([choice.skillId, choice.source], ["demo.add", "current"]);
+});
+
+test("focus: a mastered skill is reviewed", () => {
+  const rng = createRng(14);
+  for (let i = 0; i < 50; i++) {
+    const choice = chooseNext({ skills: SKILLS, progress: { "demo.add": mastered() }, rng, focus: "demo.add" });
+    assert.deepEqual([choice.skillId, choice.level, choice.source], ["demo.add", 3, "review"]);
+  }
+});
+
+test("focus: due try-again questions still come first", () => {
+  const progress = { "demo.add": mastered(), "demo.carry": learning(1, [{ seed: 3, level: 1, dueAfter: 0 }]) };
+  const choice = chooseNext({ skills: SKILLS, progress, rng: createRng(15), focus: "demo.add" });
+  assert.deepEqual([choice.skillId, choice.source], ["demo.carry", "try-again"]);
+});

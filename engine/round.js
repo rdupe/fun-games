@@ -13,6 +13,13 @@ const GREAT_AT = 0.8;
 /** @param {string} text */
 const lowerFirst = (text) => text[0].toLowerCase() + text.slice(1);
 
+/** The "great at" sentence. @param {Pick<Skill, "practises">} skill */
+export const greatAtText = (skill) => `You're great at ${lowerFirst(skill.practises)}!`;
+
+/** The "practise next" sentence, with the mistake's label if there is one. @param {Pick<Skill, "practises">} skill @param {string | null} label */
+export const practiseText = (skill, label) =>
+  `Keep practising ${lowerFirst(skill.practises)}.${label ? ` Watch out: sometimes you ${lowerFirst(label)}.` : ""}`;
+
 /** @param {{ roundLength?: number }} [options] */
 export function createRound({ roundLength = DEFAULT_ROUND_LENGTH } = {}) {
   let served = 0;
@@ -67,17 +74,15 @@ export function createRound({ roundLength = DEFAULT_ROUND_LENGTH } = {}) {
       for (const skill of skills) {
         const t = bySkill.get(skill.id);
         if (!t || t.answered === 0) continue;
-        const practises = lowerFirst(skill.practises);
         if (t.movedUp || t.right / t.answered >= GREAT_AT) {
-          result.greatAt.push({ skillId: skill.id, title: skill.title, text: `You're great at ${practises}!` });
+          result.greatAt.push({ skillId: skill.id, title: skill.title, text: greatAtText(skill) });
         } else if (t.right < t.answered) {
           // Most common mistake; Map keeps the order mistakes were first seen, so a tie goes to the earliest.
           let top = /** @type {[string, number] | null} */ (null);
           for (const entry of t.mistakes) if (!top || entry[1] > top[1]) top = entry;
           const mistakeId = top && Object.hasOwn(skill.mistakes, top[0]) ? top[0] : null;
           const label = mistakeId ? skill.mistakes[mistakeId].label : null;
-          const watch = label ? ` Watch out: sometimes you ${lowerFirst(label)}.` : "";
-          result.practiseNext.push({ skillId: skill.id, title: skill.title, mistakeId, label, text: `Keep practising ${practises}.${watch}` });
+          result.practiseNext.push({ skillId: skill.id, title: skill.title, mistakeId, label, text: practiseText(skill, label) });
         }
       }
       return result;

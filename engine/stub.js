@@ -11,6 +11,7 @@ import { createRng } from "./rng.js";
 import { buildQuestion, questionId, toPublic } from "./questions.js";
 import { validateProgress, validatePublicQuestion } from "./validate.js";
 import practicePack, { PRACTICE_SKILL_ID } from "./practice-pack.js";
+import { greatAtText, practiseText } from "./round.js";
 
 export { PRACTICE_SKILL_ID };
 
@@ -78,10 +79,13 @@ export function createEngine({ store = memoryStore(), seed, now = Date.now } = /
   function summary() {
     const title = skill.title;
     const top = Object.entries(round?.mistakes ?? {}).sort((a, b) => b[1] - a[1])[0];
-    const practiseNext = top
-      ? [{ skillId: PRACTICE_SKILL_ID, title, mistakeId: top[0], label: skill.mistakes[top[0]].label }]
-      : round?.misses ? [{ skillId: PRACTICE_SKILL_ID, title, mistakeId: null, label: null }] : [];
-    const greatAt = round && round.served > 0 && round.firstTryCorrect / round.served >= 0.8 ? [{ skillId: PRACTICE_SKILL_ID, title }] : [];
+    const label = top ? skill.mistakes[top[0]].label : null;
+    const practiseNext = top || round?.misses
+      ? [{ skillId: PRACTICE_SKILL_ID, title, mistakeId: top ? top[0] : null, label, text: practiseText(skill, label) }]
+      : [];
+    const greatAt = round && round.served > 0 && round.firstTryCorrect / round.served >= 0.8
+      ? [{ skillId: PRACTICE_SKILL_ID, title, text: greatAtText(skill) }]
+      : [];
     return { greatAt, practiseNext, questions: round?.served ?? 0, firstTryCorrect: round?.firstTryCorrect ?? 0 };
   }
 
