@@ -145,3 +145,29 @@ Newest entry at the bottom. `/end-session` adds an entry using this template:
 - The real fractions questions aren't in the stub yet; games keep using the practice questions until the real engine arrives (session 6)
 **Next session starts with:** Session 5: mastery and scheduling (`engine/mastery.js`, `engine/scheduler.js`, simulated players). First, decide on level-based general hints for C1 (see the open questions).
 **Model used:** Claude Opus 5.5
+
+## Session 05 · 2026-12-02 · Mastery and scheduling
+**Goal:** mastery, the try-again queue, choosing the next question, and simulated players that test it all without anyone playing.
+**Done:**
+- Seven decisions agreed before coding (D-026 to D-032): try-again gap 3; at most 10 try-again items per skill; retry, then due try-again, then about 90% current skill / 10% review; 2 review misses in a row quietly set a mastered skill back to learning; each question counts once, by its first answer; try-again uses the current level; the scheduler picks the seed
+- `engine/types.js`: the mastery model interface (`start`, `record`), so BKT can replace the 4-of-5 rule in session 13
+- `engine/mastery.js`: the four-of-five model (D-007): up at 4 of the last 5 first tries, down after 2 misses in a row (never below level 1), mastered after the top level, the review rule, mistake counts; never changes its input
+- `engine/scheduler.js`: the try-again queue (`addTryAgain`, `countDown`, `nextDue`, `takeTryAgain`), `chooseNext` (retry → due try-again → mix; prerequisites respected; never the same numbers twice in a row; deterministic) and `afterServing`
+- Simulated players in `engine/tests/sim/`: always right, always wrong, mistake maker, coin flip and a learner; `run.js` plays them through the fractions pack with questions, diagnose, hints, mastery and the scheduler
+- The "done when" tests: always right masters equivalent fractions in 12 questions and comparing by question 26; always wrong steps down 3 → 2 → 1 and stays there for 100 questions, always nudge → hint → worked; a missed question comes back exactly 3 questions later with new numbers; review only after mastery; prerequisites respected; the same seed gives the same run
+- `npm run sim` (`scripts/sim.js`): a readable table per player
+- Every new rule was checked by breaking it on purpose and watching the tests fail
+**Tests:** 189 passing
+**Decisions:** D-026, D-027, D-028, D-029, D-030, D-031, D-032
+**Open questions / TODO:**
+- From session 4, still open: level-based general hints for C1 (the general nudge "More pieces, smaller pieces." doesn't fit same-bottom questions)
+- From `npm run sim`: "always wrong" never gets try-again questions, because a retry after each worked example always comes first (D-028). Probably fine for real players; revisit if the player check shows it matters
+- From `npm run sim`: a player who always makes "compared-tops-only" still masters comparing, because only some C3 questions can show that mistake. Teaching question: should C3 use more questions that reveal it? (BKT in session 13 may also help)
+- A 50% coin-flipper can master a level by luck (4 of 5); the review rule (D-029) catches it later. Fine for v1
+- `MAX_SEED` is now exported from `engine/questions.js`; `engine/stub.js` and `engine/validate.js` keep their own copies (the stub was off limits today)
+- Carried over: parent wording check (fill-in variants, the pizza nudge); the "changed only the denominator" hint gives the answer away; comparing design choices; the 10-minute player check; confirm codes B1.3, B1.4, B2.5; spaces in mixed numbers; the stub never steps down; Node 20 vs 24 in CI; MIT licence covers `games/`; world art licence; the "5 big ideas" walk-through; parent click-through of `harness/stub.html`
+**For the game lane:**
+- Nothing changes for games yet: mastery and the scheduler are used by the real engine in session 6, behind the same event API the stub already has
+- `npm run sim` is a fun way to show my son how the engine decides what to ask
+**Next session starts with:** Session 6: createEngine and the event API, events.js, round.js, store.js. The real engine must pass the same contract tests as the stub.
+**Model used:** Claude Opus 5.5

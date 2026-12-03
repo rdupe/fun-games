@@ -52,9 +52,9 @@ One session is about 90 minutes. Session counts are estimates. At one session a 
 **Done when:** a test can generate a question, answer it wrong three ways, and get nudge → hint → worked example with the right mistake each time.
 
 ## Session 5 · Mastery and scheduling
-- [ ] `engine/mastery.js`: 4 of the last 5 first-try correct, step down after 2 misses in a row
-- [ ] `engine/scheduler.js`: current skill, try-again queue, review, prerequisites
-- [ ] Simulated players in `engine/tests/sim/`: always-right, always-wrong, makes-mistake-X, coin-flip
+- [x] `engine/mastery.js`: 4 of the last 5 first-try correct, step down after 2 misses in a row
+- [x] `engine/scheduler.js`: current skill, try-again queue, review, prerequisites
+- [x] Simulated players in `engine/tests/sim/`: always-right, always-wrong, makes-mistake-X, coin-flip
 
 **Done when:** always-right reaches mastery, always-wrong steps down without errors, and missed questions come back after the set gap.
 
