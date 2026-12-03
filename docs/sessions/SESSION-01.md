@@ -1,10 +1,10 @@
 # Session 1 prompt: Setup
 
-Paste everything below the line into Claude Code, with the `arcade` repo open.
+Paste everything below the line into Claude Code, with the `fun-games` repo open.
 
 ---
 
-This is session 1 of building the learning engine for our `arcade` repo. Today is setup only: no engine logic beyond the seeded random number generator.
+This is session 1 of building the learning engine for our `fun-games` repo. Today is setup only: no engine logic beyond the seeded random number generator.
 
 **Before anything else:** read `CLAUDE.md` and every file in `docs/`, and follow them. Then:
 
@@ -14,7 +14,7 @@ This is session 1 of building the learning engine for our `arcade` repo. Today i
 **Today's tasks** (from `docs/ROADMAP.md`, session 1):
 
 - **Project files:**
-  - `package.json`: name `arcade`, `"private": true`, `"type": "module"`, a `test` script that runs `node --test`, and an `engines` field for Node 20 or newer. No dependencies.
+  - `package.json`: name `fun-games`, `"private": true`, `"type": "module"`, a `test` script that runs `node --test`, and an `engines` field for Node 20 or newer. No dependencies.
   - `.gitignore`: `node_modules/` and system files.
 - **Folder skeleton:** `engine/` (with `lib/`, `adapters/`, `tests/`, `tests/sim/`), `lessons/`, `widgets/`, `harness/`, `curriculum/`, `parent/`, `game-styles/`, `worlds/`. Give each a short `README.md`: one paragraph on what goes there and whose lane it is, taken from `docs/ARCHITECTURE.md`.
 - **The first real module, `engine/rng.js`:** a seeded random number generator (mulberry32 or similar) with:
@@ -24,7 +24,7 @@ This is session 1 of building the learning engine for our `arcade` repo. Today i
   - Before writing it, explain in plain English what a seeded RNG is and why the engine needs one.
 - **GitHub Actions:** `.github/workflows/test.yml` runs `npm test` on Node 20 for every push and pull request.
 - **Licences:**
-  - `LICENSE`: MIT, copyright "Arcade project contributors". No personal names.
+  - `LICENSE`: MIT, copyright "fun-games project contributors". No personal names.
   - `lessons/LICENSE.md`: lesson content is CC BY-SA 4.0. A short notice plus a link to the licence.
   - `NOTICE.md`: Ontario curriculum expectation codes and links are references only. The curriculum is © King's Printer for Ontario, no curriculum text is reproduced here, and this project isn't affiliated with the Ontario government or any school board.
 - **README.md:** update (or create) it to cover what Arcade is (2–3 sentences from `docs/VISION.md`), how to run the tests, the folder map, and links to the files in `docs/`. Keep any existing content about the games.

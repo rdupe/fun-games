@@ -2,7 +2,7 @@
 
 You are helping a parent build the **learning engine** for Arcade: browser games that teach Ontario Grade 5/6 math through a guided-learning path. The parent's son (about 10) builds game styles and worlds in a separate lane, using Cline. The engine does the teaching; games and worlds make it fun.
 
-This repo is **public** and served by GitHub Pages under `/arcade/`.
+This repo is **public** and served by GitHub Pages under `/fun-games/`.
 
 ## Read first, every session
 
@@ -39,7 +39,7 @@ If two files disagree, CONTRACTS.md and DECISIONS.md win. Point out the conflict
 - All randomness comes from the seeded RNG in `engine/rng.js`. Never use `Math.random()` in `engine/` or `lessons/`.
 - Time (`now`) and storage (`store`) are passed in, so tests can control them.
 - Every engine module has a matching test file in `engine/tests/`. `npm test` must pass before any commit.
-- Use relative import paths, because the site is served under `/arcade/`.
+- Use relative import paths, because the site is served under `/fun-games/`.
 - Keep files small and name them for what they do (`mastery.js`, `scheduler.js`).
 
 ## Contracts

@@ -30,7 +30,7 @@
 ## Folder map
 
 ```
-arcade/
+fun-games/
 ├── CLAUDE.md                  rules for Claude Code (engine lane)
 ├── .clinerules/               rules for Cline (game lane): 01, 02, 03
 ├── .cline/skills/             lesson-design interview skill
@@ -79,7 +79,7 @@ arcade/
 
 ## Where it runs
 
-- **Browser:** GitHub Pages at `https://<username>.github.io/arcade/…`. Static files only, no build step, ES modules loaded by relative paths.
+- **Browser:** GitHub Pages at `https://<username>.github.io/fun-games/…`. Static files only, no build step, ES modules loaded by relative paths.
 - **Tests:** Node 20+ with the built-in runner (`node --test`), locally and in GitHub Actions.
 - **Storage:** an in-memory adapter for tests, and a localStorage adapter in the browser. Progress lives under one key (`arcade.progress`) and can be moved between devices with an export code.
 

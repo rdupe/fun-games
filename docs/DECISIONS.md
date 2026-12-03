@@ -46,3 +46,6 @@ The game lane keeps its current workflow. Both lanes pull before and after each 
 
 ## D-015 · A stand-in engine (`engine/stub.js`) lets the game lane start early · 2026-12-02
 The stub and the real engine pass the same contract tests, so swapping them in session 9 should need no game changes.
+
+## D-016 · The repo is `fun-games`, served at `/fun-games/` · 2026-12-02
+Replaces the repo name in D-003. The engine lives in the existing public `fun-games` repo (there is no separate `arcade` repo), and GitHub Pages serves it under `/fun-games/`. "Arcade" stays as the name of the game collection, which the game lane already uses. The `package.json` name and the copyright line use `fun-games`.
