@@ -855,9 +855,15 @@ function drawHairBack(look){
   const hc=look.hairC, h=look.hair;
   if(h==='bald'){ return; }
   ctx.fillStyle=hc;
-  if(h==='afro'){ ctx.beginPath(); ctx.arc(HEAD_X,HEAD_Y-1,HEAD_R+5.5,0,6.28); ctx.fill(); ctx.strokeStyle=POUT; ctx.lineWidth=1.2; ctx.stroke(); hairHighlight(); return; }
-  // fuller cap over the back of the head
-  ctx.beginPath(); ctx.arc(HEAD_X,HEAD_Y,HEAD_R+0.5,0,Math.PI); ctx.closePath(); ctx.fill();
+  if(h==='afro'){ ctx.beginPath(); ctx.arc(HEAD_X,HEAD_Y-1,HEAD_R+5.5,0,6.28); ctx.fill(); ctx.strokeStyle=POUT; ctx.lineWidth=1.2; ctx.stroke(); backHairSheen(); return; }
+  // Fuller crown of hair over the back of the head. It wraps down the sides a
+  // little so a player seen from behind clearly looks upright — never upside down.
+  ctx.beginPath();
+  ctx.moveTo(-(HEAD_R+1.4),HEAD_Y+HEAD_R*0.2);
+  ctx.quadraticCurveTo(-(HEAD_R+1.4),HEAD_Y-HEAD_R-2,HEAD_X,HEAD_Y-HEAD_R-1.5);
+  ctx.quadraticCurveTo(HEAD_R+1.4,HEAD_Y-HEAD_R-2,HEAD_R+1.4,HEAD_Y+HEAD_R*0.2);
+  ctx.quadraticCurveTo(HEAD_X,HEAD_Y+HEAD_R*0.75,-(HEAD_R+1.4),HEAD_Y+HEAD_R*0.2);
+  ctx.closePath(); ctx.fill();
   ctx.strokeStyle=POUT; ctx.lineWidth=1; ctx.stroke();
   if(h==='long'||h==='ponytail'){
     ctx.strokeStyle=hc; ctx.lineWidth=3.4; ctx.lineCap='round';
@@ -868,7 +874,12 @@ function drawHairBack(look){
   } else if(h==='braids'){
     ctx.strokeStyle=hc; ctx.lineWidth=3; for(let i=-2;i<=2;i++){ ctx.beginPath(); ctx.moveTo(i*3,HEAD_Y+3); ctx.lineTo(i*3+1,HEAD_Y-HEAD_R+5); ctx.stroke(); }
   }
-  if(h!=='mohawk'&&h!=='braids'&&h!=='dreads'&&h!=='long'&&h!=='ponytail') hairHighlight();
+  if(h!=='mohawk'&&h!=='braids'&&h!=='dreads'&&h!=='long'&&h!=='ponytail') backHairSheen();
+}
+function backHairSheen(){
+  // Soft light on the crown so the back of the head reads as top-lit and upright.
+  ctx.strokeStyle='rgba(255,255,255,.5)'; ctx.lineWidth=1.4; ctx.lineCap='round';
+  ctx.beginPath(); ctx.arc(HEAD_X,HEAD_Y-1,HEAD_R-1.6,0.2*Math.PI,0.8*Math.PI); ctx.stroke();
 }
 
 // ---------- ball ----------
@@ -1465,16 +1476,26 @@ function buildWall(){
   const members=[];
   for(let i=0;i<n;i++){ const off=(i-(n-1)/2)*spacing; members.push({x:cx+perp.x*off,y:cy+perp.y*off}); }
   k.wallDir=dir; k.wallPerp=perp;
-  k.wall=members.slice(0,defs).map(m=>makeDefender(m));
+  k.wall=members.slice(0,defs).map((m,i)=>makeDefender(m,wallFace(i,n)));
   const usedTeam=[];
-  k.teammates=members.slice(defs).map(m=>{
+  k.teammates=members.slice(defs).map((m,i)=>{
     const lk=makeTeammateLook(usedTeam); usedTeam.push(lk.num);
-    return {x:m.x,y:m.y,look:lk,num:lk.num,baseX:m.x,slide:false};
+    return {x:m.x,y:m.y,face:wallFace(defs+i,n),look:lk,num:lk.num,baseX:m.x,slide:false};
   });
   k.jumpOn=Math.random()<0.55;
 }
-function makeDefender(m){
-  return {x:m.x,y:m.y,look:{skin:pick(SKINS),hair:pick(HAIR_STYLES),hairC:pick(HAIR_COLS),beard:pick(BEARDS),boots:pick(BOOT_COLS),jersey:K.roundKit[3],j2:K.roundKit[4],pat:K.roundKit[2],shorts:K.roundKit[5],socks:K.roundKit[6],badge:'on'},num:rint(2,30),jump:0};
+/* In a real free-kick wall most players face the ball (which from our camera
+   means we see the FRONT of their heads), but a few turn away to protect
+   themselves — you see their numbered back. This mix makes the wall look alive
+   instead of a row of cloned backs. We always keep MORE faces than backs. */
+function wallFace(i,n){
+  // The anchor player always faces the shot; going outward, every third player
+  // turns his back to shield himself. That guarantees most of the wall faces you.
+  const d=Math.abs(i-Math.floor(n/2));
+  return d%3===2?'back':'front';
+}
+function makeDefender(m,face){
+  return {x:m.x,y:m.y,face:face||'front',look:{skin:pick(SKINS),hair:pick(HAIR_STYLES),hairC:pick(HAIR_COLS),beard:pick(BEARDS),boots:pick(BOOT_COLS),jersey:K.roundKit[3],j2:K.roundKit[4],pat:K.roundKit[2],shorts:K.roundKit[5],socks:K.roundKit[6],badge:'on'},num:rint(2,30),jump:0};
 }
 function buildKicker(){
   const k=K.kick,b=k.ball,dir=k.wallDir;
@@ -1862,11 +1883,19 @@ function beginResultBall(mode,start){
     rb.vy=-wd.y*sp*0.5;
     rb.vh=90;
     rb.grav=680; rb.bounce=0.3; rb.damp=1.2;
-  } else if(mode==='saved'){
-    // gathered by the keeper: drops from the save point into his gloves
+  } else if(mode==='claim'){
+    // gathered by the keeper: the ball drops from the claim point into his gloves
     rb.fall=0;
     rb.fromX=tx; rb.fromY=ty; rb.startH=Hh;
     rb.landX=k.keeper?clamp(k.keeper.x,292,668):tx; rb.landY=230;
+  } else if(mode==='saved'){
+    // Parried clear! The keeper punches the ball back out toward the pitch:
+    // it pops up, bounces and rolls away from the goal.
+    const away=(k.keeper&&k.keeper.x>=480)?-1:1;
+    rb.vx=clamp(-tg.x*sp*0.26+away*rand(70,150),-320,320);
+    rb.vy=Math.max(140,Math.abs(-tg.y*sp*0.26)+rand(130,230));
+    rb.vh=rand(110,190);
+    rb.grav=570; rb.bounce=0.45; rb.damp=1.1;
   } else {
     // a cross nobody attacks: small dribble away from goal
     rb.vh=0; rb.grav=0;
@@ -1876,10 +1905,14 @@ function beginResultBall(mode,start){
 }
 function updateResult(dt){
   const k=K.kick;
-  if(k.netRipples.length)k.netRipples.forEach(r=>r.t+=dt);
+  if(k.netRipples.length){
+    k.netRipples.forEach(r=>r.t+=dt);
+    // drop finished ripples so the list never grows forever
+    k.netRipples=k.netRipples.filter(r=>r.t<=1.25);
+  }
   const rb=k.resultBall;
   if(rb&&!rb.rest){
-    if(rb.mode==='saved'){
+    if(rb.mode==='claim'){
       rb.fall+=dt/0.28;
       const e=Math.min(rb.fall,1);
       rb.h=rb.startH*(1-e);
@@ -1920,7 +1953,7 @@ function resolveCross(){
   const k=K.kick;
   const tx=k.flight.target.x, ty=k.flight.target.y;
   const keep=k.keeper;
-  if(ty<272 && Math.abs(tx-keep.x)<65){ sfx.hit(); addShake(0.25); spawnImpact(tx,ty,true); showMsg('Keeper claims it!',false,1.9); crossEndMiss('Keeper claims it!','saved',{x:clamp(keep.x,292,668),y:230}); return; }
+  if(ty<272 && Math.abs(tx-keep.x)<65){ sfx.hit(); addShake(0.25); spawnImpact(tx,ty,true); showMsg('Keeper claims it!',false,1.9); crossEndMiss('Keeper claims it!','claim',{x:clamp(keep.x,292,668),y:230}); return; }
   let at=null,ad=1e9;
   for(const a of k.boxPlayers){ const d=dist(tx,ty,a.x,a.y); if(d<ad){ad=d;at=a;} }
   const dm=at?dist(tx,ty,at.marker.x,at.marker.y):999;
@@ -2060,12 +2093,17 @@ function drawDefender(d){
     const ft=k.time-d.flinchStart;
     if(ft>=0&&ft<0.4) fx=Math.sin((ft/0.4)*Math.PI)*(d.flinchDir||1)*3.2;
   }
-  drawPerson(c,d.x+fx,hy,sc,d.look,{num:d.num,field:true});
+  // Most of the wall faces us so you can see their faces; a few turn away
+  // and you see the back of their head with a shirt number (never upside down).
+  const back=d.face==='back';
+  drawPerson(c,d.x+fx,hy,sc,d.look,{back:back,name:back?(d.look.name||''):undefined,num:d.num,field:true});
 }
 function drawMate(m){
   const sc=ps(m.y)*1.08;
   const look=m.look;
-  drawPerson(K.ctx,m.x,m.y,sc,look,{back:true,name:look.name,num:look.num,field:true});
+  // Most squad-mates face the ball like a real wall; a few show their back.
+  const back=m.face==='back';
+  drawPerson(K.ctx,m.x,m.y,sc,look,{back:back,name:back?look.name:undefined,num:look.num,field:true});
 }
 function drawAttacker(a){
   const c=K.ctx;
@@ -2118,6 +2156,8 @@ function drawKeeper(){
 function drawBallThing(){
   const c=K.ctx,k=K.kick;
   const p=ballScreenPos();
+  // Safety: if the ball state were ever bad, skip drawing rather than stop the game
+  if(!isFinite(p.x)||!isFinite(p.y)||!isFinite(p.gy)||!isFinite(p.shadowY))return;
   const f=k.flight, curving=!!(f&&Math.abs(f.off||0)>40);
   // trail
   c.save();
@@ -2134,10 +2174,57 @@ function drawBallThing(){
 }
 function drawRipple(r){
   const c=K.ctx;
-  const a=Math.max(0,1-r.t*1.5);
-  c.save(); c.globalAlpha=a;
-  c.strokeStyle='rgba(255,255,255,.8)'; c.lineWidth=2;
-  c.beginPath(); c.ellipse(r.x,r.y,12+r.t*40,6+r.t*16,0,0,6.28); c.stroke();
+  if(r.t<0||r.t>1.15)return;
+  const p=Math.min(1,r.t/1.15);
+  // keep the ripple inside the goal-mouth area of the net's back plane
+  const cx=clamp(r.x,324,636), cy=clamp(r.y,104,210);
+  const a=Math.pow(1-p,1.5);
+  c.save();
+  c.translate(cx,cy);
+  // The netting bulges at the strike point: mesh strands radiate outward, bowing
+  // with a travelling wave so the back of the net clearly ripples as a GOAL.
+  c.globalAlpha=a*0.85;
+  c.strokeStyle='rgba(255,255,255,.9)'; c.lineWidth=1.3;
+  const STRANDS=8;
+  for(let i=0;i<STRANDS;i++){
+    const ang=i/STRANDS*Math.PI*2+p*0.35;
+    const R=12+p*66;
+    // diamond-shaped radius matches the goal net's diamond mesh
+    const rr=R*Math.max(0.55,0.55+0.45*Math.abs(Math.cos(ang)));
+    c.beginPath();
+    for(let s=0;s<=1;s+=0.25){
+      const u=s*s;
+      const wob=Math.sin(s*Math.PI*2-p*9)*(1-s)*3.4;
+      const px=Math.cos(ang)*rr*u+(u?Math.cos(ang)*wob:0);
+      const py=Math.sin(ang)*rr*u*0.8+(u?Math.sin(ang)*wob:0);
+      s?c.lineTo(px,py):c.moveTo(px,py);
+    }
+    c.stroke();
+  }
+  // Two diamond "mesh" rings travelling outward like a ripple on the netting.
+  for(let ring=0;ring<2;ring++){
+    const q=clamp(p*1.45-ring*0.28,0,1);
+    if(q<=0.01)continue;
+    const R2=9+q*58;
+    c.globalAlpha=(1-q)*a*0.85;
+    c.lineWidth=1.7*(1-q)+0.5;
+    c.beginPath();
+    for(let i=0;i<=24;i++){
+      const ang=i/24*Math.PI*2;
+      const kd=q===0?1:Math.max(0.5,0.5+0.5*Math.abs(Math.cos(ang)));
+      const x=Math.cos(ang)*R2*kd, y=Math.sin(ang)*R2*kd*0.8;
+      i?c.lineTo(x,y):c.moveTo(x,y);
+    }
+    c.closePath(); c.stroke();
+  }
+  // Bright flash where the ball struck the netting.
+  const f=Math.max(0,1-p*1.9);
+  if(f>0.02){
+    c.globalAlpha=f*0.5;
+    const g=c.createRadialGradient(0,0,2,0,0,28);
+    g.addColorStop(0,'#ffffff'); g.addColorStop(1,'rgba(255,255,255,0)');
+    c.fillStyle=g; c.beginPath(); c.arc(0,0,28,0,6.28); c.fill();
+  }
   c.restore();
 }
 function drawAimUI(){
