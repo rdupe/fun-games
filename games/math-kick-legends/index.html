@@ -672,9 +672,30 @@ function drawPerson(c,x,footY,scale,look,opts){
     ctx.strokeStyle=POUT; ctx.lineWidth=1.1;
     ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(sgn*23,-73); ctx.stroke();
     if(opts.gloves){
-      ctx.fillStyle='#facc15'; ctx.beginPath(); ctx.arc(ex,ey,4.6,0,6.28); ctx.fill();
+      // Glove-shaped hand: wrist cuff → palm → fingers + thumb, pointing the way
+      // the arm travels so the keeper's hands read clearly.
+      const gv=look.gloveC||'#facc15', gd=look.gloveDark||'#b8860b';
+      const ang=Math.atan2(ey-(-68), ex-sgn*24);
+      ctx.save(); ctx.translate(ex,ey); ctx.rotate(ang);
+      // wrist cuff (joins the arm)
+      ctx.fillStyle=shade(gd,0.1);
+      ctx.beginPath(); ctx.ellipse(-3.6,0,3.6,5.9,0.2,0,6.28); ctx.fill();
       ctx.strokeStyle=POUT; ctx.lineWidth=1; ctx.stroke();
-      ctx.fillStyle='rgba(255,255,255,.8)'; ctx.fillRect(ex-4.8,ey-5,9.6,2.2);
+      // palm
+      ctx.fillStyle=gv;
+      ctx.beginPath(); ctx.ellipse(0.6,0,4.7,6.1,0.15,0,6.28); ctx.fill();
+      // four fingers
+      ctx.fillStyle=shade(gv,-0.1);
+      for(let i=0;i<4;i++){ ctx.beginPath(); ctx.ellipse(4.7,-3.2+i*2.15,2.05,1.6,0.15,0,6.28); ctx.fill(); }
+      // tucked thumb
+      ctx.fillStyle=shade(gv,0.12);
+      ctx.beginPath(); ctx.ellipse(1.1,4.9,2.2,1.7,0.5,0,6.28); ctx.fill();
+      // outline + glossy highlight
+      ctx.strokeStyle=POUT; ctx.lineWidth=1; ctx.lineJoin='round';
+      ctx.beginPath(); ctx.ellipse(0.6,0,4.7,6.1,0.15,0,6.28); ctx.stroke();
+      ctx.fillStyle='rgba(255,255,255,.6)';
+      ctx.beginPath(); ctx.ellipse(1.7,-1.9,1.9,1.5,0.15,0,6.28); ctx.fill();
+      ctx.restore();
     } else {
       ctx.fillStyle=skin; ctx.beginPath(); ctx.arc(ex,ey,3.6,0,6.28); ctx.fill();
       ctx.strokeStyle=POUT; ctx.lineWidth=1; ctx.stroke();
@@ -912,6 +933,15 @@ function drawBall(ctx,x,y,r,rot){
   const hl=ctx.createRadialGradient(-r*0.35,-r*0.35,r*0.05,-r*0.2,-r*0.2,r*0.9);
   hl.addColorStop(0,'rgba(255,255,255,.9)'); hl.addColorStop(.4,'rgba(255,255,255,.15)'); hl.addColorStop(1,'rgba(0,0,0,0)');
   ctx.beginPath(); ctx.arc(0,0,r,0,6.28); ctx.fillStyle=hl; ctx.fill();
+  // soft bottom shading to give the ball real round depth
+  const bs=ctx.createLinearGradient(0,-r,0,r);
+  bs.addColorStop(0,'rgba(0,0,0,0)'); bs.addColorStop(1,'rgba(0,0,0,.16)');
+  ctx.beginPath(); ctx.arc(0,0,r,0,6.28); ctx.fillStyle=bs; ctx.fill();
+  // cool bounce-light rim along the lower edge (light from the pitch)
+  const rim=ctx.createRadialGradient(r*0.3,r*0.3,r*0.5,0,0,r);
+  rim.addColorStop(0,'rgba(255,255,255,0)'); rim.addColorStop(.8,'rgba(255,255,255,0)');
+  rim.addColorStop(1,'rgba(220,235,255,.32)');
+  ctx.beginPath(); ctx.arc(0,0,r,0,6.28); ctx.fillStyle=rim; ctx.fill();
   ctx.strokeStyle='rgba(0,0,0,.35)'; ctx.lineWidth=1; ctx.stroke();
   ctx.restore();
 }
@@ -1317,6 +1347,12 @@ function buildStadium(){
     g.fillStyle=Math.random()<.5?'rgba(255,255,255,.05)':'rgba(0,0,0,.06)';
     g.fillRect(gx,gy,1.5,1.5);
   }
+  // depth fade across the pitch: deeper green far away, brighter near the camera
+  const depthFade=g.createLinearGradient(0,178,0,780);
+  depthFade.addColorStop(0,'rgba(0,0,0,.20)');
+  depthFade.addColorStop(.45,'rgba(0,0,0,0)');
+  depthFade.addColorStop(1,'rgba(255,255,255,.10)');
+  g.fillStyle=depthFade; g.fillRect(0,178,W,602);
   // warm centre light + vignette
   const glow=g.createRadialGradient(480,420,50,480,420,520);
   glow.addColorStop(0,'rgba(255,240,180,.12)'); glow.addColorStop(1,'rgba(255,240,180,0)');
@@ -1570,7 +1606,7 @@ function buildKeeper(){
     noise:gs()*5,                  // tiny, never flips his direction
     guessWrong:false,              // the keeper ALWAYS dives the right way
     predict:null,reacted:false,diving:false,kAnim:null,wide:wide,factor:kf,
-    look:{skin:'#e8c49a',hair:'buzz',hairC:'#141414',beard:'stubble',boots:'#111827',jersey:'#a3e635',j2:'#111827',pat:'solid',shorts:'#111827',socks:'#111827',badge:'off'}};
+    look:{skin:'#e8c49a',hair:'buzz',hairC:'#141414',beard:'stubble',boots:'#111827',jersey:'#a3e635',j2:'#111827',pat:'solid',shorts:'#111827',socks:'#111827',badge:'off',gloveC:'#22d3ee',gloveDark:'#0e7490'}};
 }
 function buildBoxPlayers(){
   const k=K.kick,L=k.spot.id==='wideL';
@@ -1647,10 +1683,10 @@ function curveFromPath(){
     const d=cross(chord.x,chord.y,q.x-ball.x,q.y-ball.y);
     if(Math.abs(d)>Math.abs(dev))dev=d;
   }
-  const err=(100-state.acc)/100;
   // Magnified "banana" bend: the sign sets which way it curls, and the
-  // kicker's Curve stat (plus your accuracy) decides how hard it swerves.
-  return clamp(dev*3.6*playerCurve(),-560,560)+gs()*err*46;
+  // kicker's Curve stat decides how hard it swerves. Drag in a dead-straight
+  // line and the ball flies straight — curve only comes from curving your drag.
+  return clamp(dev*3.6*playerCurve(),-560,560);
 }
 function startShot(){
   const k=K.kick,b=k.ball;
@@ -2242,6 +2278,10 @@ function renderKick(){
   drawParticles();
   c.setTransform(1,0,0,1,0,0);
   if(k.msg)drawMsg();
+  // subtle vignette to focus the eye on the play
+  const vg=c.createRadialGradient(480,320,150,480,320,650);
+  vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,.26)');
+  c.fillStyle=vg; c.fillRect(0,0,960,600);
 }
 function drawPosts(){
   const c=K.ctx;
@@ -2363,9 +2403,16 @@ function drawBallThing(){
       c.globalAlpha=q*0.5;
       c.fillStyle='#fff3b0';
       c.beginPath(); c.arc(t.x,ss,Math.max(0.9,fr*0.45),0,6.28); c.fill();
-    } else {
-      c.globalAlpha=q*(curving?0.5:0.35);
-      c.fillStyle=curving?'#ffd23f':'#fff'; c.beginPath(); c.arc(t.x,ss,br(t.y)*q,0,6.28); c.fill();
+    } else if(i>0){
+      // a tapering motion streak between the previous and current trail points
+      const p=k.trail[i-1], ps=p.y-p.h*kk(p.y);
+      c.globalCompositeOperation='screen';
+      c.globalAlpha=q*(curving?0.55:0.42);
+      c.strokeStyle=curving?'#ffd23f':'rgba(255,255,255,.92)';
+      c.lineCap='round'; c.lineJoin='round';
+      c.lineWidth=br(t.y)*q*1.6;
+      c.beginPath(); c.moveTo(t.x,ss); c.lineTo(p.x,ps); c.stroke();
+      c.globalCompositeOperation='source-over';
     }
   });
   c.restore();
