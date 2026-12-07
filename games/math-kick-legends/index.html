@@ -171,12 +171,12 @@
       <h3 style="margin:0 0 8px;">Accuracy</h3>
       <div class="meter"><div id="accMeter" style="width:50%"></div></div>
       <p id="homeLine" class="small" style="margin-top:10px;"></p>
-      <p class="small muted" style="line-height:1.5;margin-bottom:0;"><b style="color:var(--gold);">How it works:</b> In the <b>Math Zone</b> you answer 5 questions per block. Each block gets harder and pays more tokens. Tokens buy star players in the <b>Transfer Market</b>, and your accuracy (% and kick power) grows with every correct answer. Then step up and score free kicks!</p>
+      <p class="small muted" style="line-height:1.5;margin-bottom:0;"><b style="color:var(--gold);">How it works:</b> In the <b>Math Zone</b> you answer 5 questions per block. Each block gets harder and pays more tokens. Tokens buy star players in the <b>Transfer Market</b>, and your accuracy (% and kick power) grows with every correct answer. Then step up and score free kicks — you choose exactly where to set the ball!</p>
     </div>
   </div>
   <div class="tiles">
     <button class="tile t-y" data-go="math"><span class="ic">➕➖✖️➗</span><h2>Math Zone</h2><p>Answer questions, earn tokens &amp; accuracy.</p></button>
-    <button class="tile t-g" data-go="kick"><span class="ic">🥅⚽</span><h2>Free Kicks</h2><p>Take 3 free kicks per round against a wall and a keeper.</p></button>
+    <button class="tile t-g" data-go="kick"><span class="ic">🥅⚽</span><h2>Free Kicks</h2><p>Take 3 free kicks per round — pick your own spot against a wall and a keeper.</p></button>
     <button class="tile t-b" data-go="shop"><span class="ic">⭐</span><h2>Transfer Market</h2><p>Sign <span id="shopCount">37</span> real superstars with your tokens.</p></button>
     <button class="tile t-r" data-go="locker"><span class="ic">🎽</span><h2>Locker Room</h2><p>Customise your own player.</p></button>
   </div>
@@ -229,7 +229,7 @@
     </div>
   </div>
   <p class="small muted" style="line-height:1.6;">
-    <b style="color:var(--gold);">How to shoot:</b> Press and drag from near the ball — pull <b>up</b> toward the goal to shoot, or drag toward a teammate to <b>cross</b> it in for a header. Drag out to one side then back the other way to add <b>curve</b> — the white dashed line shows exactly how the ball will bend. The gold circle shows your accuracy spread. Higher accuracy = tighter shots, and players with better Curve stats send it round the wall! Watch the golden trail to see the ball swoop.
+    <b style="color:var(--gold);">How to shoot:</b> First, tap the half-pitch map to pick your free kick spot — anywhere from close in to long range, or out wide. Then press and drag from near the ball — pull <b>up</b> toward the goal to shoot, or drag toward a teammate to <b>cross</b> it in for a header. Drag out to one side then back the other way to add <b>curve</b> — the white dashed line shows exactly how the ball will bend. The gold circle shows your accuracy spread. Higher accuracy = tighter shots, and players with better Curve stats send it round the wall! Watch the golden trail to see the ball swoop.
   </p>
 </section>
 
@@ -1415,16 +1415,6 @@ const CAMERAS={
   'wide-left':{s:1,ox:78,oy:0},
   'wide-right':{s:1,ox:-78,oy:0}
 };
-const SPOTS=[
-  {id:'close',label:'Edge of the box', bx(){return rand(420,540);}, by:455, d:105, def:5, cam:'normal'},
-  {id:'mid',label:'25 yards out', bx(){return rand(400,560);}, by:520, d:140, def:4, cam:'normal'},
-  {id:'far',label:'Long range: 35 yards', bx(){return rand(420,540);}, by:650, d:165, def:3, cam:'zoomed-out'},
-  {id:'angleL',label:'Angled, left side', bx(){return rand(220,250);}, by:470, d:120, def:4, cam:'normal'},
-  {id:'angleR',label:'Angled, right side', bx(){return rand(710,740);}, by:470, d:120, def:4, cam:'normal'},
-  {id:'wideL',label:'Wide left \u2014 shoot or cross', bx(){return rand(20,50);}, by:330, d:110, def:2, cam:'wide-left'},
-  {id:'wideR',label:'Wide right \u2014 shoot or cross', bx(){return rand(910,940);}, by:330, d:110, def:2, cam:'wide-right'}
-];
-function spotById(id){ return SPOTS.find(s=>s.id===id); }
 function pickOpponentKit(){
   const my=getLook(state.sel);
   const pool=['italy','netherlands','liverpool','dortmund','juventus','acmilan','napoli','france','croatia','mancity','bayern','sweden','inter','boca','portugal','tottenham','atletico','chelsea','uruguay','germany','ivorycoast'];
@@ -1433,17 +1423,62 @@ function pickOpponentKit(){
 }
 
 function startKickRound(){
-  const ids=shuffle(['close','mid','far','angleL','angleR','wideL','wideR']).slice(0,3);
-  if(!ids.some(i=>i.startsWith('wide'))) ids[2]=Math.random()<.5?'wideL':'wideR';
-  K.round={spots:ids, idx:0, goals:0};
+  // No random spots any more — the player gets to pick where to set every kick.
+  K.round={spots:new Array(3).fill(null), idx:0, goals:0};
   K.roundKit=pickOpponentKit();
   K.roundNo++;
   sfx.whistle();
-  beginKick();
+  beginPlace();
+}
+/* Free kicks now let YOU choose the spot. Instead of being flung to a random
+   place, you see a top-down half of the pitch and tap where you want the ball. */
+function beginPlace(){
+  K.kick={
+    phase:'place', spot:null, ball:{x:470,y:0}, aim:{path:[],down:false},
+    wall:[], teammates:[], boxPlayers:[], time:0, mode:'idle',
+    kicker:{x:0,y:0}, flight:null, msg:null, msgT:0, result:null,
+    camTarget:CAMERAS.normal, confetti:[], netRipples:[], ballSpin:0,
+    trail:[], keeper:null, done:false, headerJump:null,
+    jumpOn:false, mateSlide:false, hover:{x:480,y:300}, hovOk:true
+  };
+  K.cam=Object.assign({},CAMERAS.normal);
+  K.particles=[];
+  showMsg('Tap anywhere on the pitch to set your free kick',true,2.6);
+  updateKickUI();
+}
+/* Map a click on the half-pitch picture to a full 3D world spot. */
+const PLACE={
+  goalLine:150, halfway:550, sideL:0, sideR:960,
+  goalDepth:230, maxDepth:700
+};
+function inPlaceArea(x,y){
+  return x>=PLACE.sideL&&x<=PLACE.sideR&&y>=PLACE.goalLine&&y<=PLACE.halfway+40;
+}
+function placeToSpot(mx,my){
+  const bx=clamp(mx,PLACE.sideL,PLACE.sideR);
+  const t=clamp((my-PLACE.goalLine)/(PLACE.halfway-PLACE.goalLine),0,1);
+  const by=PLACE.goalDepth + t*(PLACE.maxDepth-PLACE.goalDepth);
+  // Pick a camera to suit where the ball ended up.
+  let cam='normal', id='free';
+  if(by>560) cam='zoomed-out';
+  else if(bx<220) cam='wide-left';
+  else if(bx>740) cam='wide-right';
+  if(cam==='wide-left')id='wideL'; else if(cam==='wide-right')id='wideR';
+  const wide=id!=='free';
+  // A slightly longer wall the further out you go.
+  const d=clamp(55+(by-PLACE.goalDepth)*0.22,55,170);
+  let def=4;
+  if(wide) def=2; else if(by>520) def=3; else if(by<340) def=5;
+  let label;
+  if(wide) label='By the sideline — cross or shoot in';
+  else if(by>520) label='Long range free kick';
+  else if(by<340) label='Close to goal';
+  else label='Your free kick spot';
+  return {id:id,bx:bx,by:by,d:d,def:def,cam:cam,label:label};
 }
 function beginKick(){
-  const spot=spotById(K.round.spots[K.round.idx]);
-  const bx=spot.bx(), by=spot.by;
+  const spot=K.round.spots[K.round.idx];
+  const bx=spot.bx, by=spot.by;
   K.kick={
     spot, ball:{x:bx,y:by}, phase:'aim', aim:{path:[],down:false},
     wall:[], teammates:[], boxPlayers:[], time:0, mode:'idle',
@@ -1452,6 +1487,7 @@ function beginKick(){
     trail:[], keeper:null, done:false, headerJump:null,
     jumpOn:false, mateSlide:false
   };
+  showMsg('Press and drag from the ball to aim your shot',true,2.4);
   K.cam=Object.assign({},CAMERAS[spot.cam]);
   K.particles=[];
   buildWall(); buildKicker(); buildKeeper();
@@ -1556,9 +1592,9 @@ function updateKickUI(){
   $('kkCurve').textContent=playerCurve().toFixed(2)+'\u00d7';
   const p=playerById(state.sel); $('kkKicker').textContent=p?p[2]:'YOU';
   $('kkRound').textContent=K.roundNo;
-  const spot=K.kick?K.kick.spot:null;
+  const spot=K.kick&&K.kick.phase!=='place'?K.kick.spot:null;
   $('kkSpot').textContent=spot?spot.label:'';
-  $('kkSpotTitle').textContent='';
+  $('kkSpotTitle').textContent=(K.kick&&K.kick.phase==='place')?'Choose your free kick spot':'';
   const dots=$('kkDots'); dots.textContent='';
   if(r)for(let i=0;i<3;i++){ const d=document.createElement('span');
     d.textContent=i===idx?'\u26bd':'\u2b1c';
@@ -1659,8 +1695,19 @@ function startCross(){
   k.crossTarget={x:tx,y:ty};
   k.phase='runup';
 }
-K.canvas.addEventListener('pointerdown',e=>{ K.pointerId=e.pointerId; aimDown(e.offsetX,e.offsetY); });
-K.canvas.addEventListener('pointermove',e=>aimMove(e.offsetX,e.offsetY));
+function placeDown(sx,sy){
+  if(!kickActive()||!K.kick||K.kick.phase!=='place')return;
+  ensureAudio();
+  if(!inPlaceArea(sx,sy)){ showMsg('Tap nearer the middle of the pitch!',false,1.2); return; }
+  K.round.spots[K.round.idx]=placeToSpot(sx,sy);
+  beginKick();
+}
+function placeMove(sx,sy){
+  const k=K.kick; if(!k||k.phase!=='place')return;
+  k.hover.x=sx; k.hover.y=sy; k.hovOk=inPlaceArea(sx,sy);
+}
+K.canvas.addEventListener('pointerdown',e=>{ K.pointerId=e.pointerId; if(K.kick&&K.kick.phase==='place')placeDown(e.offsetX,e.offsetY); else aimDown(e.offsetX,e.offsetY); });
+K.canvas.addEventListener('pointermove',e=>{ if(K.kick&&K.kick.phase==='place')placeMove(e.offsetX,e.offsetY); else aimMove(e.offsetX,e.offsetY); });
 K.canvas.addEventListener('pointerup',()=>aimUp());
 K.canvas.addEventListener('pointercancel',()=>{ if(K.kick)K.kick.aim.down=false; });
 
@@ -1686,6 +1733,7 @@ function updateKick(dt){
     if(k.boxPlayers)k.boxPlayers.forEach(a=>a.pulse+=dt);
     return;
   }
+  if(k.phase==='place')return; // the placement map just sits there until you tap
   // teammates slide out of the way once a kick happens
   if(k.mateSlide||k.phase!=='aim'){
     k.teammates.forEach(tm=>{ const dir=tm.baseX<480?-1:1; const tx=tm.baseX+dir*36; tm.x+= (tx-tm.x)*Math.min(1,dt*6); });
@@ -2091,7 +2139,7 @@ function nextKick(){
   if(k.result&&k.result.type==='goal'){ K.round.goals++; state.goals++; }
   K.round.idx++;
   if(K.round.idx>=3){ endRound(); return; }
-  beginKick();
+  beginPlace(); // pick the next spot yourself
 }
 function endRound(){
   const r=K.round;
@@ -2118,10 +2166,58 @@ function ballScreenPos(){
   const h=k.ballHeight||0;
   return {x:gx,y:gy-h*kk(gy),shadowY:gy,gy};
 }
+/* Top-down map of the attacking half. Tap anywhere to set the ball. */
+function renderPlace(){
+  const c=K.ctx,k=K.kick;
+  const L=PLACE.sideL,R=PLACE.sideR,GL=PLACE.goalLine,HW=PLACE.halfway;
+  // base grass + mowing stripes
+  c.fillStyle='#0b5d2e'; c.fillRect(0,0,960,600);
+  c.fillStyle='rgba(255,255,255,.05)';
+  for(let i=0;i<24;i+=2)c.fillRect(i*40,0,40,600);
+  // pitch markings
+  c.strokeStyle='rgba(255,255,255,.95)'; c.lineWidth=3;
+  c.strokeRect(L,GL,R-L,HW-GL);
+  c.beginPath(); c.moveTo(L,HW); c.lineTo(R,HW); c.stroke();
+  c.beginPath(); c.arc(480,HW,55,0,6.28); c.stroke();
+  // six-yard box
+  c.strokeRect(480-110,GL,220,62);
+  // penalty area
+  c.strokeRect(480-230,GL,460,196);
+  // penalty spot + its arc (bulge toward halfway)
+  const pszx=480, pszy=GL+132;
+  c.fillStyle='#fff'; c.beginPath(); c.arc(pszx,pszy,3.5,0,6.28); c.fill();
+  c.strokeStyle='rgba(255,255,255,.95)'; c.lineWidth=2;
+  c.beginPath(); c.arc(pszx,pszy,56,-0.85,0.85); c.stroke();
+  // goal mouth (the net) behind the goal line
+  c.fillStyle='#e6edf5'; c.fillRect(300,GL-56,360,56);
+  c.strokeStyle='rgba(10,20,40,.35)'; c.lineWidth=1.5;
+  for(let gx=300;gx<=660;gx+=16){ c.beginPath(); c.moveTo(gx,GL-56); c.lineTo(gx,GL); c.stroke(); }
+  c.fillStyle='rgba(255,255,255,.6)';
+  c.font='700 14px Nunito,sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+  c.fillText('GOAL',480,GL-28);
+  // hover marker showing where the ball would go
+  const hx=k.hover.x, hy=k.hover.y;
+  if(hx>=0&&hy>=0){
+    if(k.hovOk){
+      const pulse=1+0.1*Math.sin(k.time*4);
+      c.strokeStyle='#ffd23f'; c.lineWidth=3;
+      c.beginPath(); c.arc(hx,hy,22*pulse,0,6.28); c.stroke();
+      c.beginPath(); c.arc(hx,hy,30,0,6.28); c.strokeStyle='rgba(255,210,63,.45)'; c.lineWidth=2; c.stroke();
+      c.font='30px serif'; c.fillText('\u26bd',hx,hy-14);
+    } else {
+      c.fillStyle='#ff5a5f'; c.font='700 26px Nunito,sans-serif';
+      c.fillText('\u2717',hx,hy);
+    }
+  }
+  c.fillStyle='#ffd23f'; c.font='700 16px Nunito,sans-serif';
+  c.fillText('Tap around the pitch to place your free kick',480,566);
+}
+
 function renderKick(){
   const c=K.ctx,k=K.kick;
   c.setTransform(1,0,0,1,0,0);
   c.clearRect(0,0,960,600);
+  if(k.phase==='place'){ renderPlace(); if(k.msg)drawMsg(); return; }
   c.setTransform(K.cam.s,0,0,K.cam.s,K.cam.ox,K.cam.oy);
   if(K.shake>0){ // adrenaline shake on impacts
     c.translate((Math.random()-.5)*K.shake*22,(Math.random()-.5)*K.shake*16);
