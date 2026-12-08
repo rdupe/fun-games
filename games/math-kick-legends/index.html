@@ -183,6 +183,7 @@
     <button class="tile t-y" data-go="math"><span class="ic">➕➖✖️➗</span><h2>Math Zone</h2><p>Answer questions, earn tokens &amp; accuracy.</p></button>
     <button class="tile t-g" data-go="kick"><span class="ic">🥅⚽</span><h2>Free Kicks</h2><p>Take 3 free kicks per round — pick your own spot against a wall and a keeper.</p></button>
     <button class="tile t-b" data-go="shop"><span class="ic">⭐</span><h2>Transfer Market</h2><p>Sign <span id="shopCount">37</span> real superstars with your tokens.</p></button>
+    <button class="tile t-g" data-go="goalie"><span class="ic">🧤</span><h2>Goalies</h2><p>Pick who guards the net — legends cost tokens and are harder to beat.</p></button>
     <button class="tile t-r" data-go="locker"><span class="ic">🎽</span><h2>Locker Room</h2><p>Customise your own player.</p></button>
   </div>
 </section>
@@ -217,6 +218,7 @@
     <div class="chip">Curve <b id="kkCurve">1.0×</b></div>
     <div class="chip">Kicker <b id="kkKicker">YOU</b></div>
     <div class="chip">Round <b id="kkRound">1</b></div>
+    <div class="chip" data-go="goalie" style="cursor:pointer;" title="Change the goalie">🧤 <b id="kkGoalie">Starter</b></div>
     <button class="chip modebtn" id="kkMode" type="button" title="Choose how you shoot">🌀 Curve shot</button>
   </div>
   <div class="kickframe">
@@ -245,6 +247,13 @@
   <p class="muted">Spend tokens to sign superstars. Curved shots bend more; powerful shots reach the goal faster.</p>
   <div class="filter-row" id="shopFilters"></div>
   <div class="grid" id="shopGrid"></div>
+</section>
+
+<!-- GOALIE -->
+<section class="screen" id="screen-goalie">
+  <h1 style="margin:4px 0;">Goalies</h1>
+  <p class="muted">Pick the keeper you'll face in free kicks. The Starter is free; legend keepers cost tokens and are much harder to beat.</p>
+  <div class="grid" id="goalieGrid"></div>
 </section>
 
 <!-- LOCKER -->
@@ -426,6 +435,7 @@ function cross(ax,ay,bx,by){return ax*by-ay*bx;}
 const DEFAULTS={
   v:2, kits:{}, tokens:0, acc:50, owned:['you'], sel:'you', q:0,
   goals:0, kicks:0, correct:0, snd:true,
+  goalie:'starter', ownedGoalies:['starter'],
   look:{ name:'ME', num:8, skin:'#c58c64', hair:'short', hairC:'#2b1d14', beard:'none',
     jersey:'#22c55e', j2:'#ffffff', pat:'solid', shorts:'#0f172a', socks:'#22c55e', boots:'#f97316', badge:'on' }
 };
@@ -483,13 +493,14 @@ const sfx={
 };
 
 /* ---------- Element refs & navigation ---------- */
-const SCREENS=['home','math','kick','shop','locker'];
+const SCREENS=['home','math','kick','shop','goalie','locker'];
 function show(screen){
   SCREENS.forEach(s=>$('screen-'+s).classList.toggle('on',s===screen));
   if(screen==='home')renderHome();
   if(screen==='math')startMathQuestion();
   if(screen==='kick')startKickRound();
   if(screen==='shop')renderShop();
+  if(screen==='goalie')renderGoalies();
   if(screen==='locker')renderLocker();
 }
 document.addEventListener('click',e=>{
@@ -697,7 +708,28 @@ function drawPerson(c,x,footY,scale,look,opts){
   // ---- arms (+sleeves) + hands/gloves ----
   const sleeveC=(pat==='sleeves')?c2:c1;
   const aUp=opts.armsUp;
+  const ready=opts.readyArms;
   for(const sgn of[-1,1]){
+    if(ready){
+      // Real goalkeeper ready stance: arms out wide, elbows bent, gloves up and
+      // open out to the sides — not stiffly straight above the head.
+      const shX=sgn*19, shY=-84, elX=sgn*30, elY=-96, hdX=sgn*34, hdY=-84;
+      ctx.lineCap='round';
+      // upper arm (shoulder → elbow) with a sleeve
+      ctx.strokeStyle=skin; ctx.lineWidth=6;
+      ctx.beginPath(); ctx.moveTo(shX,shY); ctx.lineTo(elX,elY); ctx.stroke();
+      ctx.strokeStyle=sleeveC; ctx.lineWidth=7.4;
+      ctx.beginPath(); ctx.moveTo(shX,shY); ctx.lineTo(sgn*25,elY+3); ctx.stroke();
+      ctx.strokeStyle=POUT; ctx.lineWidth=1.1;
+      ctx.beginPath(); ctx.moveTo(shX,shY); ctx.lineTo(sgn*25,elY+3); ctx.stroke();
+      // forearm (elbow → hand)
+      ctx.strokeStyle=skin; ctx.lineWidth=5.2;
+      ctx.beginPath(); ctx.moveTo(elX,elY); ctx.lineTo(hdX,hdY); ctx.stroke();
+      // glove pointing out and slightly down
+      const ang=Math.atan2(elY-hdY, elX-hdX);
+      drawGlove(hdX,hdY,ang,look);
+      continue;
+    }
     const sx=sgn*19, sy=-84, ex=sgn*(aUp?28:27), ey=(aUp?-118:-42);
     ctx.lineCap='round';
     ctx.strokeStyle=skin; ctx.lineWidth=6;
@@ -709,30 +741,8 @@ function drawPerson(c,x,footY,scale,look,opts){
     ctx.strokeStyle=POUT; ctx.lineWidth=1.1;
     ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(sgn*23,-73); ctx.stroke();
     if(opts.gloves){
-      // Glove-shaped hand: wrist cuff → palm → fingers + thumb, pointing the way
-      // the arm travels so the keeper's hands read clearly.
-      const gv=look.gloveC||'#facc15', gd=look.gloveDark||'#b8860b';
       const ang=Math.atan2(ey-(-68), ex-sgn*24);
-      ctx.save(); ctx.translate(ex,ey); ctx.rotate(ang);
-      // wrist cuff (joins the arm)
-      ctx.fillStyle=shade(gd,0.1);
-      ctx.beginPath(); ctx.ellipse(-3.6,0,3.6,5.9,0.2,0,6.28); ctx.fill();
-      ctx.strokeStyle=POUT; ctx.lineWidth=1; ctx.stroke();
-      // palm
-      ctx.fillStyle=gv;
-      ctx.beginPath(); ctx.ellipse(0.6,0,4.7,6.1,0.15,0,6.28); ctx.fill();
-      // four fingers
-      ctx.fillStyle=shade(gv,-0.1);
-      for(let i=0;i<4;i++){ ctx.beginPath(); ctx.ellipse(4.7,-3.2+i*2.15,2.05,1.6,0.15,0,6.28); ctx.fill(); }
-      // tucked thumb
-      ctx.fillStyle=shade(gv,0.12);
-      ctx.beginPath(); ctx.ellipse(1.1,4.9,2.2,1.7,0.5,0,6.28); ctx.fill();
-      // outline + glossy highlight
-      ctx.strokeStyle=POUT; ctx.lineWidth=1; ctx.lineJoin='round';
-      ctx.beginPath(); ctx.ellipse(0.6,0,4.7,6.1,0.15,0,6.28); ctx.stroke();
-      ctx.fillStyle='rgba(255,255,255,.6)';
-      ctx.beginPath(); ctx.ellipse(1.7,-1.9,1.9,1.5,0.15,0,6.28); ctx.fill();
-      ctx.restore();
+      drawGlove(ex,ey,ang,look);
     } else {
       ctx.fillStyle=skin; ctx.beginPath(); ctx.arc(ex,ey,3.6,0,6.28); ctx.fill();
       ctx.strokeStyle=POUT; ctx.lineWidth=1; ctx.stroke();
@@ -791,6 +801,32 @@ function drawPerson(c,x,footY,scale,look,opts){
     drawFaceFront(look);
     drawHairFront(look);
   }
+  ctx.restore();
+}
+
+// Draw a keeper's glove at (x,y) pointing along angle ang. Shared by the normal
+// raised arms and the ready-stance arms so the gloves look the same everywhere.
+function drawGlove(x,y,ang,look){
+  const gv=look.gloveC||'#facc15', gd=look.gloveDark||'#b8860b';
+  ctx.save(); ctx.translate(x,y); ctx.rotate(ang);
+  // wrist cuff (joins the arm)
+  ctx.fillStyle=shade(gd,0.1);
+  ctx.beginPath(); ctx.ellipse(-3.6,0,3.6,5.9,0.2,0,6.28); ctx.fill();
+  ctx.strokeStyle=POUT; ctx.lineWidth=1; ctx.stroke();
+  // palm
+  ctx.fillStyle=gv;
+  ctx.beginPath(); ctx.ellipse(0.6,0,4.7,6.1,0.15,0,6.28); ctx.fill();
+  // four fingers
+  ctx.fillStyle=shade(gv,-0.1);
+  for(let i=0;i<4;i++){ ctx.beginPath(); ctx.ellipse(4.7,-3.2+i*2.15,2.05,1.6,0.15,0,6.28); ctx.fill(); }
+  // tucked thumb
+  ctx.fillStyle=shade(gv,0.12);
+  ctx.beginPath(); ctx.ellipse(1.1,4.9,2.2,1.7,0.5,0,6.28); ctx.fill();
+  // outline + glossy highlight
+  ctx.strokeStyle=POUT; ctx.lineWidth=1; ctx.lineJoin='round';
+  ctx.beginPath(); ctx.ellipse(0.6,0,4.7,6.1,0.15,0,6.28); ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,.6)';
+  ctx.beginPath(); ctx.ellipse(1.7,-1.9,1.9,1.5,0.15,0,6.28); ctx.fill();
   ctx.restore();
 }
 
@@ -1248,6 +1284,54 @@ function buy(id){
 }
 
 /* =========================================================
+   GOALIES — pick the keeper you'll face in free kicks
+   ========================================================= */
+function drawGoaliePortrait(canvas,g){
+  const ctx=canvas.getContext('2d'), w=canvas.width, h=canvas.height;
+  ctx.clearRect(0,0,w,h);
+  portraitBackdrop(ctx,w,h,true);
+  const s=(w/420)*1.05;
+  const look={skin:'#e8c49a',hair:'buzz',hairC:'#141414',beard:'stubble',boots:'#111827',
+    jersey:g[4],j2:'#111827',pat:'solid',shorts:'#111827',socks:'#111827',badge:'off',gloveC:g[5],gloveDark:shade(g[5],-0.25)};
+  drawPerson(ctx,w/2,h*0.82,s,look,{readyArms:true,gloves:true});
+}
+function renderGoalies(){
+  refreshChips();
+  const grid=$('goalieGrid'); grid.innerHTML='';
+  GOALIES.forEach(g=>{
+    const id=g[0], owned=state.ownedGoalies.includes(id), sel=state.goalie===id;
+    const price=g[6], afford=state.tokens>=price;
+    const card=document.createElement('div'); card.className='pcard'+(price>0?' legend':'');
+    const cv=document.createElement('canvas'); cv.width=360; cv.height=380;
+    drawGoaliePortrait(cv,g);
+    card.appendChild(cv);
+    if(price>0){ const t=document.createElement('div'); t.className='lg-tag'; t.textContent='LEGEND'; card.appendChild(t); }
+    const nm=document.createElement('div'); nm.className='nm'; nm.textContent=g[1]; card.appendChild(nm);
+    const ovr=document.createElement('div'); ovr.className='ovr';
+    ovr.innerHTML='&#129336; '+Math.round(g[5]*100)+' <small>RATING</small>';
+    card.appendChild(ovr);
+    const bl=document.createElement('div'); bl.className='muted'; bl.style.fontSize='12px'; bl.style.padding='2px 6px 4px'; bl.textContent=g[2];
+    card.appendChild(bl);
+    card.appendChild(barRow('Reflexes','c',clamp((g[5]-1)/0.4,0,1)));
+    const btn=document.createElement('button'); btn.className='btn';
+    if(sel){ btn.textContent='In goal now'; btn.disabled=true; }
+    else if(owned){ btn.textContent='Select'; btn.onclick=()=>{ state.goalie=id; saveState(); renderGoalies(); refreshChips(); }; }
+    else if(afford){ btn.textContent='Buy for '+price+' tokens'; btn.onclick=()=>{ buyGoalie(id); }; }
+    else { btn.textContent=price+' tokens (need '+(price-state.tokens)+' more)'; btn.disabled=true; }
+    card.appendChild(btn);
+    grid.appendChild(card);
+  });
+}
+function buyGoalie(id){
+  const g=goalieById(id);
+  if(state.ownedGoalies.includes(id)||state.tokens<g[6])return;
+  state.tokens-=g[6];
+  state.ownedGoalies.push(id);
+  state.goalie=id;
+  saveState(); sfx.ding(); renderGoalies(); refreshChips();
+}
+
+/* =========================================================
    LOCKER ROOM
    ========================================================= */
 function renderLocker(){
@@ -1494,10 +1578,10 @@ function rgbDist(a,b){ const[A,B,C]=hexToRgb(a),[D,E,F]=hexToRgb(b); return Math
 function kickActive(){ return $('screen-kick').classList.contains('on'); }
 
 const CAMERAS={
-  normal:{s:1,ox:0,oy:0},
+  normal:{s:0.9,ox:48,oy:0},
   'zoomed-out':{s:0.8,ox:96,oy:0},
-  'wide-left':{s:1,ox:78,oy:0},
-  'wide-right':{s:1,ox:-78,oy:0}
+  'wide-left':{s:0.9,ox:105,oy:0},
+  'wide-right':{s:0.9,ox:-12,oy:0}
 };
 function pickOpponentKit(){
   const my=getLook(state.sel);
@@ -1532,7 +1616,7 @@ function beginPlace(){
 }
 /* Map a click on the half-pitch picture to a full 3D world spot. */
 const PLACE={
-  goalLine:150, halfway:550, sideL:0, sideR:960,
+  goalLine:120, halfway:360, sideL:0, sideR:960,
   goalDepth:230, maxDepth:700
 };
 function inPlaceArea(x,y){
@@ -1655,14 +1739,30 @@ function buildKicker(){
    (curve 1.0 / power 1.0) keeps the keeper exactly the same as always; picking
    a legend like Messi makes the keeper play like a world-class legend too.
    The skill is capped so silly-high players (like Daa!) don't face an
-   unbeatable, teleporting keeper — you still get a fair game. */
+   unbeatable, teleporting keeper — you still get a fair game.
+   The goalie you choose on the Goalies screen is the one standing in goal:
+   the Starter is free, and legend keepers cost tokens but dive faster, react
+   earlier and stretch further, making them much harder to beat. */
+// [id, name, blurb, jersey, glove, skill, price]
+const GOALIES=[
+  ['starter','Starter','The dependable club keeper. Solid, but you can beat him.','#a3e635','#22d3ee',1.00,0],
+  ['vanta','Vanta','A towering wall with lightning reactions.','#facc15','#111827',1.12,40],
+  ['ironwall','Ironwall','Bricks between the sticks — nearly unbeatable.','#ef4444','#ffffff',1.25,110],
+  ['nighthawk','Nighthawk','The greatest shot-stopper alive. Good luck!','#7c3aed','#f8fafc',1.38,200]
+];
+function goalieById(id){ return GOALIES.find(g=>g[0]===id); }
+function goalieSkill(){ const g=goalieById(state.goalie); return g?g[5]:1; }
+function goalieName(){ const g=goalieById(state.goalie); return g?g[1]:'Starter'; }
 function keeperFactor(){
+  const gk=goalieSkill();
   const skill=Math.min((playerCurve()+playerPower())/2,1.5); // 1.0 = your base player
-  return 1+(skill-1)*0.5; // you: 1.0 → legends (and Daa): about 1.2
+  const base=1+(skill-1)*0.5; // player's own skill nudges the keeper a little
+  return Math.min(base*gk,1.6); // the chosen goalie makes the big difference
 }
 function buildKeeper(){
   const k=K.kick,b=k.ball,wide=k.spot.id.startsWith('wide');
   const side=b.x<480?-1:1;
+  const g=goalieById(state.goalie)||GOALIES[0];
   // Penalties and central free kicks: the keeper sets up in the middle of his line.
   const x0=k.spot.penalty?480:(wide?480+side*60:480-side*26);
   const kf=keeperFactor();
@@ -1670,7 +1770,8 @@ function buildKeeper(){
     noise:gs()*5,                  // tiny, never flips his direction
     guessWrong:false,              // the keeper ALWAYS dives the right way
     predict:null,reacted:false,diving:false,kAnim:null,wide:wide,factor:kf,
-    look:{skin:'#e8c49a',hair:'buzz',hairC:'#141414',beard:'stubble',boots:'#111827',jersey:'#a3e635',j2:'#111827',pat:'solid',shorts:'#111827',socks:'#111827',badge:'off',gloveC:'#22d3ee',gloveDark:'#0e7490'}};
+    // The chosen goalie brings his own kit and glove colours.
+    look:{skin:'#e8c49a',hair:'buzz',hairC:'#141414',beard:'stubble',boots:'#111827',jersey:g[4],j2:'#111827',pat:'solid',shorts:'#111827',socks:'#111827',badge:'off',gloveC:g[5],gloveDark:shade(g[5],-0.25)}};
 }
 function buildBoxPlayers(){
   const k=K.kick,L=k.spot.id==='wideL';
@@ -1692,6 +1793,7 @@ function updateKickUI(){
   $('kkCurve').textContent=playerCurve().toFixed(2)+'\u00d7';
   const p=playerById(state.sel); $('kkKicker').textContent=p?p[2]:'YOU';
   $('kkRound').textContent=K.roundNo;
+  $('kkGoalie').textContent=goalieName();
   const spot=K.kick&&K.kick.phase!=='place'?K.kick.spot:null;
   $('kkSpot').textContent=spot?spot.label:'';
   $('kkSpotTitle').textContent=(K.kick&&K.kick.phase==='place')?'Choose your free kick spot':'';
@@ -2268,35 +2370,42 @@ function ballScreenPos(){
   const h=k.ballHeight||0;
   return {x:gx,y:gy-h*kk(gy),shadowY:gy,gy};
 }
-/* Top-down map of the attacking half. Tap anywhere to set the ball. */
+/* Top-down map of the whole pitch. Tap the attacking half to set the ball. */
 function renderPlace(){
   const c=K.ctx,k=K.kick;
   const L=PLACE.sideL,R=PLACE.sideR,GL=PLACE.goalLine,HW=PLACE.halfway;
+  const DHW=HW+(HW-GL); // defensive goal line at the bottom
   // base grass + mowing stripes
   c.fillStyle='#0b5d2e'; c.fillRect(0,0,960,600);
   c.fillStyle='rgba(255,255,255,.05)';
   for(let i=0;i<24;i+=2)c.fillRect(i*40,0,40,600);
-  // pitch markings
-  c.strokeStyle='rgba(255,255,255,.95)'; c.lineWidth=3;
-  c.strokeRect(L,GL,R-L,HW-GL);
+  // full pitch outline (both goal lines + both sidelines)
+  c.strokeStyle='rgba(255,255,255,.9)'; c.lineWidth=3;
+  c.strokeRect(L,GL,R-L,DHW-GL);
+  // halfway line + centre circle
   c.beginPath(); c.moveTo(L,HW); c.lineTo(R,HW); c.stroke();
   c.beginPath(); c.arc(480,HW,55,0,6.28); c.stroke();
-  // six-yard box
-  c.strokeRect(480-110,GL,220,62);
-  // penalty area
-  c.strokeRect(480-230,GL,460,196);
-  // penalty spot + its arc (bulge toward halfway)
-  const pszx=480, pszy=GL+132;
-  c.fillStyle='#fff'; c.beginPath(); c.arc(pszx,pszy,3.5,0,6.28); c.fill();
-  c.strokeStyle='rgba(255,255,255,.95)'; c.lineWidth=2;
-  c.beginPath(); c.arc(pszx,pszy,56,-0.85,0.85); c.stroke();
-  // goal mouth (the net) behind the goal line
-  c.fillStyle='#e6edf5'; c.fillRect(300,GL-56,360,56);
+  c.fillStyle='#fff'; c.beginPath(); c.arc(480,HW,1.5,0,6.28); c.fill();
+  // penalty box helpers (attacking box is the clickable one)
+  function penaltyBoxes(yTop){
+    const y=yTop, dir=yTop<HW?1:-1;
+    c.strokeRect(480-230,y,460,196);        // penalty area
+    c.strokeRect(480-110,y,220,62);         // six-yard box
+    const pszx=480, pszy=y+132;
+    c.fillStyle='#fff'; c.beginPath(); c.arc(pszx,pszy,3.5,0,6.28); c.fill();
+    c.strokeStyle='rgba(255,255,255,.9)'; c.lineWidth=2;
+    c.beginPath(); c.arc(pszx,pszy,56, dir<0?-0.85:0.85, dir<0?0.85:-0.85); c.stroke();
+    c.strokeStyle='rgba(255,255,255,.9)'; c.lineWidth=3;
+  }
+  penaltyBoxes(GL);       // attacking box (top)
+  penaltyBoxes(DHW-196);  // defensive box (bottom)
+  // goal mouth (the net) behind the attacking goal line
+  c.fillStyle='#e6edf5'; c.fillRect(300,GL-40,360,40);
   c.strokeStyle='rgba(10,20,40,.35)'; c.lineWidth=1.5;
-  for(let gx=300;gx<=660;gx+=16){ c.beginPath(); c.moveTo(gx,GL-56); c.lineTo(gx,GL); c.stroke(); }
+  for(let gx=300;gx<=660;gx+=16){ c.beginPath(); c.moveTo(gx,GL-40); c.lineTo(gx,GL); c.stroke(); }
   c.fillStyle='rgba(255,255,255,.6)';
   c.font='700 14px Nunito,sans-serif'; c.textAlign='center'; c.textBaseline='middle';
-  c.fillText('GOAL',480,GL-28);
+  c.fillText('GOAL',480,GL-20);
   // hover marker showing where the ball would go
   const hx=k.hover.x, hy=k.hover.y;
   if(hx>=0&&hy>=0){
@@ -2314,10 +2423,10 @@ function renderPlace(){
   // Hovering inside the penalty box: tell the player it becomes a penalty kick.
   if(hx>=0&&hy>=0&&k.hovOk&&inPenaltyArea(hx,hy)){
     c.fillStyle='#ffd23f'; c.font='700 15px Nunito,sans-serif';
-    c.fillText('PENALTY KICK — no wall, just the keeper!',480,470);
+    c.fillText('PENALTY KICK — no wall, just the keeper!',480,344);
   }
   c.fillStyle='#ffd23f'; c.font='700 16px Nunito,sans-serif';
-  c.fillText('Tap around the pitch to place your free kick',480,566);
+  c.fillText('Tap the top half of the pitch to set your free kick',480,572);
 }
 
 function renderKick(){
@@ -2454,7 +2563,8 @@ function drawKeeper(){
     drawPerson(c,0,32,sc,keep.look,{armsUp:true,gloves:true,field:true,hl:true});
     c.restore();
   } else {
-    drawPerson(c,keep.x,230,sc,keep.look,{armsUp:true,gloves:true,field:true});
+    // Standing keeper: real ready stance with arms out wide, not stiffly up.
+    drawPerson(c,keep.x,230,sc,keep.look,{readyArms:true,gloves:true,field:true});
   }
 }
 function drawBallThing(){
@@ -2576,8 +2686,25 @@ function drawAimUI(){
     const off=curveFromPath();
     const perp=perpVec(ball,{x:tx,y:ty});
     const P1={x:(ball.x+tx)/2+perp.x*off, y:(ball.y+ty)/2+perp.y*off};
-    c.save(); c.setLineDash([8,7]); c.lineWidth=2.6; c.lineCap='round';
-    c.strokeStyle='rgba(255,255,255,.85)';
+    // Would this shot smack into the wall? Match the same block rule the real
+    // shot uses (near a defender AND still low enough to be blocked), so the
+    // aim line turns red honestly when you need to change your aim.
+    let hitsWall=false;
+    if(!wide&&k.wall&&k.wall.length){
+      const Hh=230-ty, Llow=last.y>230;
+      const arcH=Llow?12:Math.min(78,42+Hh*0.3);
+      let px=ball.x, py=ball.y;
+      for(let s=1;s<=16&&!hitsWall;s++){
+        const t=s/16; let p=bezier({x:ball.x,y:ball.y},P1,{x:tx,y:ty},t);
+        if(off){ const w=Math.sin(Math.PI*Math.pow(t,0.7)); p.x+=perp.x*off*0.12*w; p.y+=perp.y*off*0.12*w; }
+        for(const d of k.wall){
+          if(segDist(px,py,p.x,p.y,d.x,d.y)<=17*kk(d.y) && arcH*Math.sin(Math.PI*t)<92+(d.jump||0)){ hitsWall=true; break; }
+        }
+        px=p.x; py=p.y;
+      }
+    }
+    c.save(); c.setLineDash([8,7]); c.lineWidth=hitsWall?3.2:2.6; c.lineCap='round';
+    c.strokeStyle=hitsWall?'rgba(255,70,70,.95)':'rgba(255,255,255,.85)';
     c.beginPath(); c.moveTo(ball.x,ball.y);
     for(let s=1;s<=16;s++){ const t=s/16; let p=bezier({x:ball.x,y:ball.y},P1,{x:tx,y:ty},t);
       if(!wide && off){ const w=Math.sin(Math.PI*Math.pow(t,0.7)); p.x+=perp.x*off*0.12*w; p.y+=perp.y*off*0.12*w; }
