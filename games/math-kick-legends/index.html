@@ -1300,7 +1300,7 @@ function renderGoalies(){
   const grid=$('goalieGrid'); grid.innerHTML='';
   GOALIES.forEach(g=>{
     const id=g[0], owned=state.ownedGoalies.includes(id), sel=state.goalie===id;
-    const price=g[6], afford=state.tokens>=price;
+    const price=g[8], afford=state.tokens>=price;
     const card=document.createElement('div'); card.className='pcard'+(price>0?' legend':'');
     const cv=document.createElement('canvas'); cv.width=360; cv.height=380;
     drawGoaliePortrait(cv,g);
@@ -1308,11 +1308,15 @@ function renderGoalies(){
     if(price>0){ const t=document.createElement('div'); t.className='lg-tag'; t.textContent='LEGEND'; card.appendChild(t); }
     const nm=document.createElement('div'); nm.className='nm'; nm.textContent=g[1]; card.appendChild(nm);
     const ovr=document.createElement('div'); ovr.className='ovr';
-    ovr.innerHTML='&#129336; '+Math.round(g[5]*100)+' <small>RATING</small>';
+    ovr.innerHTML='&#129336; '+Math.round((g[5]+g[6]+g[7])/3*100)+' <small>RATING</small>';
     card.appendChild(ovr);
     const bl=document.createElement('div'); bl.className='muted'; bl.style.fontSize='12px'; bl.style.padding='2px 6px 4px'; bl.textContent=g[2];
     card.appendChild(bl);
-    card.appendChild(barRow('Reflexes','c',clamp((g[5]-1)/0.4,0,1)));
+    // Three separate stats so each keeper feels different.
+    const statBar=v=>clamp((v-0.9)/0.5,0,1);
+    card.appendChild(barRow('Dive','c',statBar(g[5])));
+    card.appendChild(barRow('Reaction','c',statBar(g[6])));
+    card.appendChild(barRow('Speed','c',statBar(g[7])));
     const btn=document.createElement('button'); btn.className='btn';
     if(sel){ btn.textContent='In goal now'; btn.disabled=true; }
     else if(owned){ btn.textContent='Select'; btn.onclick=()=>{ state.goalie=id; saveState(); renderGoalies(); refreshChips(); }; }
@@ -1324,8 +1328,8 @@ function renderGoalies(){
 }
 function buyGoalie(id){
   const g=goalieById(id);
-  if(state.ownedGoalies.includes(id)||state.tokens<g[6])return;
-  state.tokens-=g[6];
+  if(state.ownedGoalies.includes(id)||state.tokens<g[8])return;
+  state.tokens-=g[8];
   state.ownedGoalies.push(id);
   state.goalie=id;
   saveState(); sfx.ding(); renderGoalies(); refreshChips();
@@ -1743,33 +1747,33 @@ function buildKicker(){
    The goalie you choose on the Goalies screen is the one standing in goal:
    the Starter is free, and legend keepers cost tokens but dive faster, react
    earlier and stretch further, making them much harder to beat. */
-// [id, name, blurb, jersey, glove, skill, price]
+// [id, name, blurb, jersey, glove, dive, reaction, speed, price]
+// Dive = how far/fast he can stretch; Reaction = how early he reads the shot;
+// Speed = how quickly he shuffles across his line.
 const GOALIES=[
-  ['starter','Starter','The dependable club keeper. Solid, but you can beat him.','#a3e635','#22d3ee',1.00,0],
-  ['vanta','Vanta','A towering wall with lightning reactions.','#facc15','#111827',1.12,40],
-  ['ironwall','Ironwall','Bricks between the sticks — nearly unbeatable.','#ef4444','#ffffff',1.25,110],
-  ['nighthawk','Nighthawk','The greatest shot-stopper alive. Good luck!','#7c3aed','#f8fafc',1.38,200]
+  ['starter','Starter','The dependable club keeper. Solid, but you can beat him.','#a3e635','#22d3ee',1.00,1.00,1.00,0],
+  ['vanta','Vanta','A towering wall with lightning reactions.','#facc15','#111827',1.12,1.22,1.00,40],
+  ['ironwall','Ironwall','Bricks between the sticks — huge reach, slower feet.','#ef4444','#ffffff',1.30,1.05,0.92,110],
+  ['nighthawk','Nighthawk','The greatest shot-stopper alive. Good luck!','#7c3aed','#f8fafc',1.35,1.32,1.18,200]
 ];
 function goalieById(id){ return GOALIES.find(g=>g[0]===id); }
-function goalieSkill(){ const g=goalieById(state.goalie); return g?g[5]:1; }
 function goalieName(){ const g=goalieById(state.goalie); return g?g[1]:'Starter'; }
-function keeperFactor(){
-  const gk=goalieSkill();
-  const skill=Math.min((playerCurve()+playerPower())/2,1.5); // 1.0 = your base player
-  const base=1+(skill-1)*0.5; // player's own skill nudges the keeper a little
-  return Math.min(base*gk,1.6); // the chosen goalie makes the big difference
-}
 function buildKeeper(){
   const k=K.kick,b=k.ball,wide=k.spot.id.startsWith('wide');
   const side=b.x<480?-1:1;
   const g=goalieById(state.goalie)||GOALIES[0];
   // Penalties and central free kicks: the keeper sets up in the middle of his line.
   const x0=k.spot.penalty?480:(wide?480+side*60:480-side*26);
-  const kf=keeperFactor();
+  // A great striker nudges every keeper up a little, but the goalie's own stats
+  // (dive, reaction, speed) are the main difference. Everything is capped so no
+  // keeper ever becomes impossible to beat.
+  const skill=Math.min((playerCurve()+playerPower())/2,1.5);
+  const base=1+(skill-1)*0.5;
   k.keeper={x:x0,startX:x0,
     noise:gs()*5,                  // tiny, never flips his direction
     guessWrong:false,              // the keeper ALWAYS dives the right way
-    predict:null,reacted:false,diving:false,kAnim:null,wide:wide,factor:kf,
+    predict:null,reacted:false,diving:false,kAnim:null,wide:wide,
+    factor:{dive:Math.min(base*g[5],1.6), react:Math.min(base*g[6],1.6), speed:Math.min(base*g[7],1.6)},
     // The chosen goalie brings his own kit and glove colours.
     look:{skin:'#e8c49a',hair:'buzz',hairC:'#141414',beard:'stubble',boots:'#111827',jersey:g[3],j2:'#111827',pat:'solid',shorts:'#111827',socks:'#111827',badge:'off',gloveC:g[4],gloveDark:shade(g[4],-0.25)}};
 }
@@ -2046,7 +2050,7 @@ function stepDive(dt,keep){
   if(a.state==='dive'){
     const prev=a.p;
     a.p=Math.min(1,a.p+dt/0.6);
-    if(a.p<1)keep.x+=a.dir*260*keep.factor*dt;   // better keepers dive faster
+    if(a.p<1)keep.x+=a.dir*260*keep.factor.dive*dt;   // better dive stat = faster dive
     a.lift=a.peak*Math.sin(Math.PI*a.p);
     const tr=a.dir*Math.min(1.5,Math.abs(a.tgt-a.x0)/75);
     a.rot=lerp(a.rot,tr,Math.min(1,dt*11));
@@ -2077,14 +2081,14 @@ function updateKeeper(dt,t,g,h,prevG,f){
   if(k.mode==='cross')return; // keeper does not dive on crosses
   if(!keep.diving){
     if(keep.predict!==null){
-      keep.x=clamp(keep.x+Math.sign(keep.predict-keep.x)*140*keep.factor*dt, keep.startX-80, keep.startX+80);
+      keep.x=clamp(keep.x+Math.sign(keep.predict-keep.x)*140*keep.factor.speed*dt, keep.startX-80, keep.startX+80);
     }
     // better keepers react a touch earlier
-    if(t>=0.62/Math.pow(keep.factor,0.7) && keep.predict!==null){
+    if(t>=0.62/Math.pow(keep.factor.react,0.7) && keep.predict!==null){
       keep.diving=true;
       const tgt=keep.predict;
       const dir=Math.sign(tgt-keep.x)||(Math.random()<.5?1:-1);
-      const peak=(Math.abs(tgt-keep.x)<30?10:Math.min(72,24+f.Hh*0.4+Math.abs(tgt-keep.x)*0.12))*Math.sqrt(keep.factor);
+      const peak=(Math.abs(tgt-keep.x)<30?10:Math.min(72,24+f.Hh*0.4+Math.abs(tgt-keep.x)*0.12))*Math.sqrt(keep.factor.dive);
       keep.kAnim={tgt,dir,x0:keep.x,peak,p:0,rot:0,lift:0,state:'dive'};
     }
   }
@@ -2132,7 +2136,7 @@ function finishShot(){
   if(!label){
     const Hh=230-ty;
     // better keepers stretch further — with your base player it's exactly the same
-    const kf=k.keeper?k.keeper.factor:1;
+    const kf=k.keeper?k.keeper.factor.dive:1;
     const reach=(Hh<=70?58:Math.max(14,58-(Hh-70)*0.8))*(kf*0.58+0.42);
     if(Math.abs(tx-k.keeper.x)<=reach){ label=f.header?'Header saved!':'Saved by the keeper!'; }
     else label=f.header?'HEADER GOAL!':'GOAL!';
