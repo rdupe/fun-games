@@ -184,6 +184,7 @@
     <button class="tile t-g" data-go="kick"><span class="ic">🥅⚽</span><h2>Free Kicks</h2><p>Take 3 free kicks per round — pick your own spot against a wall and a keeper.</p></button>
     <button class="tile t-b" data-go="shop"><span class="ic">⭐</span><h2>Transfer Market</h2><p>Sign <span id="shopCount">37</span> real superstars with your tokens.</p></button>
     <button class="tile t-g" data-go="goalie"><span class="ic">🧤</span><h2>Goalies</h2><p>Pick who guards the net — legends cost tokens and are harder to beat.</p></button>
+    <button class="tile t-y" data-go="goalook"><span class="ic">🎨</span><h2>Goalie Look</h2><p>Make the starter keeper taller, skinnier, wider or shorter.</p></button>
     <button class="tile t-r" data-go="locker"><span class="ic">🎽</span><h2>Locker Room</h2><p>Customise your own player.</p></button>
   </div>
 </section>
@@ -253,7 +254,19 @@
 <section class="screen" id="screen-goalie">
   <h1 style="margin:4px 0;">Goalies</h1>
   <p class="muted">Pick the keeper you'll face in free kicks. The Starter is free; legend keepers cost tokens and are much harder to beat.</p>
+  <button class="btn ghost" data-go="goalook" style="margin:0 0 12px;">🎨 Customise the Starter goalie</button>
   <div class="grid" id="goalieGrid"></div>
+</section>
+
+<!-- GOALIE LOOK -->
+<section class="screen" id="screen-goalook">
+  <h1 style="margin:4px 0;">Starter Goalie</h1>
+  <p class="muted">Customise how your starter keeper looks — skin, hair, kit, gloves and body size. Everything saves automatically.</p>
+  <div class="lock-wrap">
+    <div class="lock-prev"><canvas id="glCanvas" width="520" height="600"></canvas></div>
+    <div id="glOptions"></div>
+  </div>
+  <p style="text-align:center;margin-top:8px;"><button class="btn ghost" data-go="goalie">← Back to Goalies</button></p>
 </section>
 
 <!-- LOCKER -->
@@ -436,6 +449,7 @@ const DEFAULTS={
   v:2, kits:{}, tokens:0, acc:50, owned:['you'], sel:'you', q:0,
   goals:0, kicks:0, correct:0, snd:true,
   goalie:'starter', ownedGoalies:['starter'],
+  goalieLook:{ skin:'#e8c49a', hair:'buzz', hairC:'#141414', jersey:'#a3e635', glove:'#22d3ee', bodyW:1, bodyH:1 },
   look:{ name:'ME', num:8, skin:'#c58c64', hair:'short', hairC:'#2b1d14', beard:'none',
     jersey:'#22c55e', j2:'#ffffff', pat:'solid', shorts:'#0f172a', socks:'#22c55e', boots:'#f97316', badge:'on' }
 };
@@ -453,6 +467,7 @@ function loadState(){
     state=Object.assign(d,s);
     state.look=Object.assign(JSON.parse(JSON.stringify(DEFAULTS.look)),s.look||{});
     if(state.look.socks===undefined)state.look.socks=state.look.jersey;
+    state.goalieLook=Object.assign(JSON.parse(JSON.stringify(DEFAULTS.goalieLook)),s.goalieLook||{});
   }catch(e){ console.warn('load failed',e); }
 }
 function saveState(){
@@ -493,7 +508,7 @@ const sfx={
 };
 
 /* ---------- Element refs & navigation ---------- */
-const SCREENS=['home','math','kick','shop','goalie','locker'];
+const SCREENS=['home','math','kick','shop','goalie','goalook','locker'];
 function show(screen){
   SCREENS.forEach(s=>$('screen-'+s).classList.toggle('on',s===screen));
   if(screen==='home')renderHome();
@@ -501,6 +516,7 @@ function show(screen){
   if(screen==='kick')startKickRound();
   if(screen==='shop')renderShop();
   if(screen==='goalie')renderGoalies();
+  if(screen==='goalook')renderGoalLook();
   if(screen==='locker')renderLocker();
 }
 document.addEventListener('click',e=>{
@@ -600,7 +616,9 @@ function drawPerson(c,x,footY,scale,look,opts){
   ctx=c; // helpers draw into this context
   const c1=look.jersey,c2=look.j2,pat=look.pat;
   ctx.save();
-  ctx.translate(x,footY); ctx.scale(scale,scale);
+  // bodyW / bodyH let a character be drawn taller/shorter and wider/skinnier.
+  // They default to 1 (no change) so everyone else looks exactly as before.
+  ctx.translate(x,footY); ctx.scale(scale*(look.bodyW||1), scale*(look.bodyH||1));
 
   // ground shadow stays planted while the player idles/bounces
   if(!opts.noShadow){
@@ -1291,8 +1309,9 @@ function drawGoaliePortrait(canvas,g){
   ctx.clearRect(0,0,w,h);
   portraitBackdrop(ctx,w,h,true);
   const s=(w/420)*1.05;
-  const look={skin:'#e8c49a',hair:'buzz',hairC:'#141414',beard:'stubble',boots:'#111827',
-    jersey:g[3],j2:'#111827',pat:'solid',shorts:'#111827',socks:'#111827',badge:'off',gloveC:g[4],gloveDark:shade(g[4],-0.25)};
+  const vis=goalieVisual(g);
+  const look={skin:vis.skin,hair:vis.hair,hairC:vis.hairC,beard:'stubble',boots:'#111827',
+    jersey:vis.jersey,j2:'#111827',pat:'solid',shorts:'#111827',socks:'#111827',badge:'off',gloveC:vis.glove,gloveDark:shade(vis.glove,-0.25),bodyW:vis.bodyW,bodyH:vis.bodyH};
   drawPerson(ctx,w/2,h*0.82,s,look,{readyArms:true,gloves:true});
 }
 function renderGoalies(){
@@ -1300,7 +1319,7 @@ function renderGoalies(){
   const grid=$('goalieGrid'); grid.innerHTML='';
   GOALIES.forEach(g=>{
     const id=g[0], owned=state.ownedGoalies.includes(id), sel=state.goalie===id;
-    const price=g[8], afford=state.tokens>=price;
+    const price=g[9], afford=state.tokens>=price;
     const card=document.createElement('div'); card.className='pcard'+(price>0?' legend':'');
     const cv=document.createElement('canvas'); cv.width=360; cv.height=380;
     drawGoaliePortrait(cv,g);
@@ -1312,11 +1331,13 @@ function renderGoalies(){
     card.appendChild(ovr);
     const bl=document.createElement('div'); bl.className='muted'; bl.style.fontSize='12px'; bl.style.padding='2px 6px 4px'; bl.textContent=g[2];
     card.appendChild(bl);
-    // Three separate stats so each keeper feels different.
+    // Four separate stats so each keeper feels different.
     const statBar=v=>clamp((v-0.9)/0.5,0,1);
     card.appendChild(barRow('Dive','c',statBar(g[5])));
     card.appendChild(barRow('Reaction','c',statBar(g[6])));
     card.appendChild(barRow('Speed','c',statBar(g[7])));
+    // Size stat (the Starter's size reflects how you've customised his body).
+    card.appendChild(barRow('Size','c',clamp((goalieSizeVal(g)-0.8)/0.55,0,1)));
     const btn=document.createElement('button'); btn.className='btn';
     if(sel){ btn.textContent='In goal now'; btn.disabled=true; }
     else if(owned){ btn.textContent='Select'; btn.onclick=()=>{ state.goalie=id; saveState(); renderGoalies(); refreshChips(); }; }
@@ -1328,11 +1349,71 @@ function renderGoalies(){
 }
 function buyGoalie(id){
   const g=goalieById(id);
-  if(state.ownedGoalies.includes(id)||state.tokens<g[8])return;
-  state.tokens-=g[8];
+  if(state.ownedGoalies.includes(id)||state.tokens<g[9])return;
+  state.tokens-=g[9];
   state.ownedGoalies.push(id);
   state.goalie=id;
   saveState(); sfx.ding(); renderGoalies(); refreshChips();
+}
+
+/* =========================================================
+   STARTER GOALIE LOOK — customise the starter keeper
+   ========================================================= */
+function goalSwatches(opts,label,key,arr){
+  const g=document.createElement('div'); g.className='opt-group';
+  g.innerHTML='<label>'+label+'</label>';
+  arr.forEach(c=>{
+    const b=document.createElement('button'); b.className='swatch'+(c===state.goalieLook[key]?' on':''); b.style.background=c;
+    b.setAttribute('aria-label',c);
+    b.onclick=()=>{ state.goalieLook[key]=c; saveState(); renderGoalLook(); };
+    g.appendChild(b);
+  });
+  opts.appendChild(g);
+}
+function goalPills(opts,label,key,arr){
+  const g=document.createElement('div'); g.className='opt-group';
+  g.innerHTML='<label>'+label+'</label><div class="pill-row" style="margin:0;"></div>';
+  const row=g.lastChild;
+  arr.forEach(([v,txt])=>{
+    const b=document.createElement('button'); b.className='pill small'+(v===state.goalieLook[key]?' on':''); b.textContent=txt;
+    b.onclick=()=>{ state.goalieLook[key]=v; saveState(); renderGoalLook(); };
+    row.appendChild(b);
+  });
+  opts.appendChild(g);
+}
+function drawGoalLookPreview(){
+  const cv=$('glCanvas'); if(!cv)return;
+  const ctx=cv.getContext('2d'), w=cv.width, h=cv.height;
+  ctx.clearRect(0,0,w,h);
+  portraitBackdrop(ctx,w,h,true);
+  const s=(w/420)*1.05, gl=state.goalieLook;
+  const look={skin:gl.skin,hair:gl.hair,hairC:gl.hairC,beard:'stubble',boots:'#111827',
+    jersey:gl.jersey,j2:'#111827',pat:'solid',shorts:'#111827',socks:'#111827',badge:'off',
+    gloveC:gl.glove,gloveDark:shade(gl.glove,-0.25),bodyW:gl.bodyW,bodyH:gl.bodyH};
+  drawPerson(ctx,w/2,h*0.82,s,look,{readyArms:true,gloves:true});
+}
+function renderGoalLook(){
+  const opts=$('glOptions'); opts.innerHTML='';
+  const gl=state.goalieLook;
+  goalSwatches(opts,'Skin tone','skin',SKINS);
+  goalPills(opts,'Hair style','hair',HAIR_STYLES.map(h=>[h,HAIR_LABEL[h]]));
+  goalSwatches(opts,'Hair colour','hairC',HAIR_COLS);
+  goalSwatches(opts,'Jersey colour','jersey',MAIN_COLS);
+  goalSwatches(opts,'Glove colour','glove',BOOT_COLS);
+  // Body size controls: taller/shorter changes height, wider/skinnier changes width.
+  const g=document.createElement('div'); g.className='opt-group';
+  g.innerHTML='<label>Body size</label><div class="pill-row" style="margin:0;"></div>';
+  const row=g.lastChild;
+  const bodyBtn=(txt,fn)=>{ const b=document.createElement('button'); b.className='pill small'; b.textContent=txt; b.onclick=()=>{fn();saveState();renderGoalLook();}; row.appendChild(b); };
+  bodyBtn('Shorter',()=>gl.bodyH=clamp(gl.bodyH-0.05,0.8,1.3));
+  bodyBtn('Taller',()=>gl.bodyH=clamp(gl.bodyH+0.05,0.8,1.3));
+  bodyBtn('Skinnier',()=>gl.bodyW=clamp(gl.bodyW-0.05,0.8,1.3));
+  bodyBtn('Wider',()=>gl.bodyW=clamp(gl.bodyW+0.05,0.8,1.3));
+  opts.appendChild(g);
+  const sz=document.createElement('div'); sz.className='small muted'; sz.style.margin='4px 6px 12px';
+  sz.textContent='Height '+Math.round(gl.bodyH*100)+'%  •  Width '+Math.round(gl.bodyW*100)+'%';
+  opts.appendChild(sz);
+  drawGoalLookPreview();
 }
 
 /* =========================================================
@@ -1747,21 +1828,37 @@ function buildKicker(){
    The goalie you choose on the Goalies screen is the one standing in goal:
    the Starter is free, and legend keepers cost tokens but dive faster, react
    earlier and stretch further, making them much harder to beat. */
-// [id, name, blurb, jersey, glove, dive, reaction, speed, price]
+// [id, name, blurb, jersey, glove, dive, reaction, speed, size, price]
 // Dive = how far/fast he can stretch; Reaction = how early he reads the shot;
-// Speed = how quickly he shuffles across his line.
+// Speed = how quickly he shuffles across his line; Size = how big he is.
 const GOALIES=[
-  ['starter','Starter','The dependable club keeper. Solid, but you can beat him.','#a3e635','#22d3ee',1.00,1.00,1.00,0],
-  ['vanta','Vanta','A towering wall with lightning reactions.','#facc15','#111827',1.12,1.22,1.00,40],
-  ['ironwall','Ironwall','Bricks between the sticks — huge reach, slower feet.','#ef4444','#ffffff',1.30,1.05,0.92,110],
-  ['nighthawk','Nighthawk','The greatest shot-stopper alive. Good luck!','#7c3aed','#f8fafc',1.35,1.32,1.18,200]
+  ['starter','Starter','The dependable club keeper. Solid, but you can beat him.','#a3e635','#22d3ee',1.00,1.00,1.00,1.00,0],
+  ['blitzer','Blitzer','A quick young keeper, still learning the angles.','#60a5fa','#facc15',1.03,1.06,1.08,0.95,15],
+  ['veteran','Veteran','Years of experience — calm, steady and reads the game.','#34d399','#0e7490',1.08,1.10,0.98,1.05,45],
+  ['vanta','Vanta','A towering wall with lightning reactions.','#facc15','#111827',1.12,1.22,1.00,1.08,60],
+  ['ironwall','Ironwall','Bricks between the sticks — huge reach, slower feet.','#ef4444','#ffffff',1.30,1.05,0.92,1.25,120],
+  ['nighthawk','Nighthawk','The greatest shot-stopper alive. Good luck!','#7c3aed','#f8fafc',1.35,1.32,1.18,1.10,200]
 ];
 function goalieById(id){ return GOALIES.find(g=>g[0]===id); }
 function goalieName(){ const g=goalieById(state.goalie); return g?g[1]:'Starter'; }
+// Visual appearance for a goalie. The Starter uses the saved goalie-look (skin,
+// hair, kit, gloves and body size); everyone else uses their own colours + size.
+function goalieVisual(g){
+  if(g[0]==='starter'){
+    const gl=state.goalieLook||DEFAULTS.goalieLook;
+    return {skin:gl.skin,hair:gl.hair,hairC:gl.hairC,jersey:gl.jersey,glove:gl.glove,bodyW:gl.bodyW,bodyH:gl.bodyH};
+  }
+  return {skin:'#e8c49a',hair:'buzz',hairC:'#141414',jersey:g[3],glove:g[4],bodyW:g[8]||1,bodyH:g[8]||1};
+}
+function goalieSizeVal(g){
+  if(g[0]==='starter'){ const gl=state.goalieLook||DEFAULTS.goalieLook; return (gl.bodyW+gl.bodyH)/2; }
+  return g[8]||1;
+}
 function buildKeeper(){
   const k=K.kick,b=k.ball,wide=k.spot.id.startsWith('wide');
   const side=b.x<480?-1:1;
   const g=goalieById(state.goalie)||GOALIES[0];
+  const vis=goalieVisual(g);
   // Penalties and central free kicks: the keeper sets up in the middle of his line.
   const x0=k.spot.penalty?480:(wide?480+side*60:480-side*26);
   // A great striker nudges every keeper up a little, but the goalie's own stats
@@ -1774,8 +1871,8 @@ function buildKeeper(){
     guessWrong:false,              // the keeper ALWAYS dives the right way
     predict:null,reacted:false,diving:false,kAnim:null,wide:wide,
     factor:{dive:Math.min(base*g[5],1.6), react:Math.min(base*g[6],1.6), speed:Math.min(base*g[7],1.6)},
-    // The chosen goalie brings his own kit and glove colours.
-    look:{skin:'#e8c49a',hair:'buzz',hairC:'#141414',beard:'stubble',boots:'#111827',jersey:g[3],j2:'#111827',pat:'solid',shorts:'#111827',socks:'#111827',badge:'off',gloveC:g[4],gloveDark:shade(g[4],-0.25)}};
+    // The chosen goalie brings his own kit, glove colours and body size.
+    look:{skin:vis.skin,hair:vis.hair,hairC:vis.hairC,beard:'stubble',boots:'#111827',jersey:vis.jersey,j2:'#111827',pat:'solid',shorts:'#111827',socks:'#111827',badge:'off',gloveC:vis.glove,gloveDark:shade(vis.glove,-0.25),bodyW:vis.bodyW,bodyH:vis.bodyH}};
 }
 function buildBoxPlayers(){
   const k=K.kick,L=k.spot.id==='wideL';
