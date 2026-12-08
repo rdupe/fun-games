@@ -1292,7 +1292,7 @@ function drawGoaliePortrait(canvas,g){
   portraitBackdrop(ctx,w,h,true);
   const s=(w/420)*1.05;
   const look={skin:'#e8c49a',hair:'buzz',hairC:'#141414',beard:'stubble',boots:'#111827',
-    jersey:g[4],j2:'#111827',pat:'solid',shorts:'#111827',socks:'#111827',badge:'off',gloveC:g[5],gloveDark:shade(g[5],-0.25)};
+    jersey:g[3],j2:'#111827',pat:'solid',shorts:'#111827',socks:'#111827',badge:'off',gloveC:g[4],gloveDark:shade(g[4],-0.25)};
   drawPerson(ctx,w/2,h*0.82,s,look,{readyArms:true,gloves:true});
 }
 function renderGoalies(){
@@ -1771,7 +1771,7 @@ function buildKeeper(){
     guessWrong:false,              // the keeper ALWAYS dives the right way
     predict:null,reacted:false,diving:false,kAnim:null,wide:wide,factor:kf,
     // The chosen goalie brings his own kit and glove colours.
-    look:{skin:'#e8c49a',hair:'buzz',hairC:'#141414',beard:'stubble',boots:'#111827',jersey:g[4],j2:'#111827',pat:'solid',shorts:'#111827',socks:'#111827',badge:'off',gloveC:g[5],gloveDark:shade(g[5],-0.25)}};
+    look:{skin:'#e8c49a',hair:'buzz',hairC:'#141414',beard:'stubble',boots:'#111827',jersey:g[3],j2:'#111827',pat:'solid',shorts:'#111827',socks:'#111827',badge:'off',gloveC:g[4],gloveDark:shade(g[4],-0.25)}};
 }
 function buildBoxPlayers(){
   const k=K.kick,L=k.spot.id==='wideL';
