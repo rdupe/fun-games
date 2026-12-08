@@ -38,6 +38,11 @@
   .chip.acc b{color:#7ee787;}
   .spacer{flex:1;}
   .snd-btn{cursor:pointer;background:var(--card);border:1px solid #22406e;border-radius:999px;padding:6px 14px;font-size:13px;color:var(--txt);font-weight:800;}
+  /* shot-mode toggle (Straight / Curve) in the free-kick bar */
+  .modebtn{cursor:pointer;user-select:none;transition:transform .08s ease, background .18s ease, border-color .18s ease;}
+  .modebtn:hover{transform:translateY(-1px);}
+  .modebtn:active{transform:translateY(1px);}
+  .modebtn.on{background:var(--green);border-color:#2fbf5f;box-shadow:0 0 0 2px rgba(22,163,74,.35);}
 
   /* buttons + tiles */
   .btn{
@@ -212,6 +217,7 @@
     <div class="chip">Curve <b id="kkCurve">1.0×</b></div>
     <div class="chip">Kicker <b id="kkKicker">YOU</b></div>
     <div class="chip">Round <b id="kkRound">1</b></div>
+    <button class="chip modebtn" id="kkMode" type="button" title="Choose how you shoot">🌀 Curve shot</button>
   </div>
   <div class="kickframe">
     <div class="round-title" id="kkSpotTitle" style="position:absolute;top:10px;left:16px;z-index:4;">&nbsp;</div>
@@ -229,7 +235,7 @@
     </div>
   </div>
   <p class="small muted" style="line-height:1.6;">
-    <b style="color:var(--gold);">How to shoot:</b> First, tap the half-pitch map to pick your free kick spot — anywhere from close in to long range, or out wide. Then press and drag from near the ball — pull <b>up</b> toward the goal to shoot, or drag toward a teammate to <b>cross</b> it in for a header. Drag out to one side then back the other way to add <b>curve</b> — the white dashed line shows exactly how the ball will bend. The gold circle shows your accuracy spread. Higher accuracy = tighter shots, and players with better Curve stats send it round the wall! Watch the golden trail to see the ball swoop.
+    <b style="color:var(--gold);">How to shoot:</b> First, tap the half-pitch map to pick your spot. Tap <b>inside the penalty box</b> and you get a <b>penalty kick</b> — no wall, just you against the keeper. Use the <b>Mode button</b> to choose a <b>Curve</b> shot (drag out one way then back to bend it — the dashed line shows the bend) or a <b>Straight</b> shot (just drag straight at the goal, no swerve). Then press and drag from near the ball — pull <b>up</b> to shoot, or out wide drag toward a teammate to <b>cross</b> it in for a header. The gold circle is your accuracy spread: higher accuracy = tighter shots, and players with better Curve stats send it round the wall!
   </p>
 </section>
 
@@ -616,7 +622,38 @@ function drawPerson(c,x,footY,scale,look,opts){
 
   // ---- legs, socks, boots ----
   const skin=look.skin, sockC=look.socks, bootC=look.boots;
+  const kick=opts.kick||0;
   for(const sgn of[-1,1]){
+    // Kicking pose: the right leg swings forward and up as the ball is struck,
+    // while the left leg stays planted underneath him like a real shot.
+    if(kick>0 && sgn>0){
+      const kA=kick;
+      const kneeX=4, kneeY=-38-9*kA, footX=-1, footY=-50-12*kA;
+      ctx.lineCap='round';
+      // thigh (hip → knee)
+      ctx.strokeStyle=skin; ctx.lineWidth=6.5;
+      ctx.beginPath(); ctx.moveTo(8.5,-31); ctx.lineTo(kneeX,kneeY); ctx.stroke();
+      // shin (knee → foot)
+      ctx.strokeStyle=skin; ctx.lineWidth=5.2;
+      ctx.beginPath(); ctx.moveTo(kneeX,kneeY); ctx.lineTo(footX,footY); ctx.stroke();
+      // sock over the lower shin
+      const sx=(kneeX*0.35+footX*0.65), sy=(kneeY*0.35+footY*0.65);
+      ctx.strokeStyle=sockC; ctx.lineWidth=5.4;
+      ctx.beginPath(); ctx.moveTo(kneeX,kneeY); ctx.lineTo(sx,sy); ctx.stroke();
+      ctx.strokeStyle=POUT; ctx.lineWidth=1;
+      ctx.beginPath(); ctx.moveTo(kneeX,kneeY); ctx.lineTo(sx,sy); ctx.stroke();
+      // boot at the swinging foot
+      const ang=Math.atan2(kneeY-footY,kneeX-footX);
+      ctx.save(); ctx.translate(footX,footY); ctx.rotate(ang);
+      const bg2=ctx.createLinearGradient(0,-4,0,3);
+      bg2.addColorStop(0,shade(bootC,.18)); bg2.addColorStop(1,shade(bootC,-.2));
+      ctx.fillStyle=bg2; ctx.beginPath();
+      ctx.moveTo(-4,-2); ctx.quadraticCurveTo(-6,1,-5,3); ctx.lineTo(5,3);
+      ctx.quadraticCurveTo(6,1,4,-2); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle=POUT; ctx.lineWidth=1; ctx.stroke();
+      ctx.restore();
+      continue;
+    }
     const lx=sgn*8.5;
     ctx.fillStyle=skin;
     ctx.beginPath();
@@ -1430,6 +1467,15 @@ const K={
   round:null, roundKit:null, roundNo:0, kick:null, particles:[],
   shake:0, running:false
 };
+// Shot mode chosen with the Mode button before a kick: 'curve' or 'straight'.
+let shotMode='curve';
+function toggleShotMode(){ shotMode = shotMode==='curve'?'straight':'curve'; updateShotModeBtn(); }
+function updateShotModeBtn(){
+  const b=$('kkMode'); if(!b)return;
+  const s=shotMode==='straight';
+  b.textContent = s?'🎯 Straight shot':'🌀 Curve shot';
+  b.classList.toggle('on',s);
+}
 function shuffle(a){ const r=a.slice(); for(let i=r.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]];} return r; }
 function playerCurve(){ const p=playerById(state.sel); return p?p[5]:1; }
 function playerPower(){ const p=playerById(state.sel); return p?p[6]:1; }
@@ -1441,6 +1487,8 @@ function br(y){ return 6.5*kk(y); }
 function hScreen(gy,h){ return gy - h*kk(gy); }
 function toWorld(sx,sy){ return {x:(sx-K.cam.ox)/K.cam.s, y:(sy-K.cam.oy)/K.cam.s}; }
 function perpVec(P0,P2){ const dx=P2.x-P0.x, dy=P2.y-P0.y; const L=Math.hypot(dx,dy)||1; return {x:-dy/L, y:dx/L}; }
+// Unit vector from a point straight toward the middle of the goal (used for penalties).
+function dirToGoal(b){ const dx=480-b.x, dy=230-b.y, L=Math.hypot(dx,dy)||1; return {x:dx/L,y:dy/L}; }
 function bezier(P0,P1,P2,t){ const u=1-t; return {x:u*u*P0.x+2*u*t*P1.x+t*t*P2.x, y:u*u*P0.y+2*u*t*P1.y+t*t*P2.y}; }
 function rgbDist(a,b){ const[A,B,C]=hexToRgb(a),[D,E,F]=hexToRgb(b); return Math.hypot(A-D,B-E,C-F); }
 function kickActive(){ return $('screen-kick').classList.contains('on'); }
@@ -1490,7 +1538,15 @@ const PLACE={
 function inPlaceArea(x,y){
   return x>=PLACE.sideL&&x<=PLACE.sideR&&y>=PLACE.goalLine&&y<=PLACE.halfway+40;
 }
+// The penalty area on the placement map (matches the white box drawn in renderPlace).
+function inPenaltyArea(x,y){ return x>=250 && x<=710 && y>=PLACE.goalLine && y<=PLACE.goalLine+196; }
 function placeToSpot(mx,my){
+  // Tap inside the penalty box → a penalty kick: no wall, just you vs the keeper.
+  // The ball always goes on the penalty spot, about 12 yards out from goal.
+  if(inPenaltyArea(mx,my)){
+    return {id:'penalty', bx:480, by:392, d:0, def:0, cam:'normal',
+            label:'PENALTY KICK!', penalty:true};
+  }
   const bx=clamp(mx,PLACE.sideL,PLACE.sideR);
   const t=clamp((my-PLACE.goalLine)/(PLACE.halfway-PLACE.goalLine),0,1);
   const by=PLACE.goalDepth + t*(PLACE.maxDepth-PLACE.goalDepth);
@@ -1526,13 +1582,20 @@ function beginKick(){
   showMsg('Press and drag from the ball to aim your shot',true,2.4);
   K.cam=Object.assign({},CAMERAS[spot.cam]);
   K.particles=[];
-  buildWall(); buildKicker(); buildKeeper();
+  // Penalty kicks have no wall or team-mates — just the kicker, the ball and the keeper.
+  if(spot.penalty){
+    K.kick.wallDir=dirToGoal(K.kick.ball);
+    K.kick.wall=[]; K.kick.teammates=[]; K.kick.boxPlayers=[]; K.kick.jumpOn=false;
+  } else {
+    buildWall();
+  }
+  buildKicker(); buildKeeper();
   if(spot.id.startsWith('wide')) buildBoxPlayers();
   updateKickUI();
 }
 /* Random squad-mates: they wear YOUR kit, but each one is a different person
    with their own face, back name and number — never clones of you. */
-const TEAM_NICKS=['ACE','BOLT','RUDY','TIGER','CHAMP','SLICK','ROCKY','BLAZE','MAXX','DUKE','FLASH','IZZY','JAX','KIP','LEO','NEO','PIP','REX','SAM','VIC','WIZ','ZED'];
+const TEAM_NICKS=['ACE','BOLT','RUDY','TIGER','CHAMP','SLICK','ROCKY','BLAZE','MAXX','DUKE','FLASH','IZZY','JAX','KIP','LEO','NEO','PIP','REX','SAM','VIC','WIZ','ZED','PUSH','COMET'];
 function makeTeammateLook(usedNums){
   const my=getLook(state.sel);
   let num=rint(2,99), guard=0;
@@ -1600,7 +1663,8 @@ function keeperFactor(){
 function buildKeeper(){
   const k=K.kick,b=k.ball,wide=k.spot.id.startsWith('wide');
   const side=b.x<480?-1:1;
-  const x0=wide?480+side*60:480-side*26;
+  // Penalties and central free kicks: the keeper sets up in the middle of his line.
+  const x0=k.spot.penalty?480:(wide?480+side*60:480-side*26);
   const kf=keeperFactor();
   k.keeper={x:x0,startX:x0,
     noise:gs()*5,                  // tiny, never flips his direction
@@ -1672,6 +1736,8 @@ function showMsg(text,gold,t){
   k.msg=text; k.msgGold=gold; k.msgT=t||1.9;
 }
 function curveFromPath(){
+  // Straight mode: the ball flies dead straight, no swerve at all.
+  if(shotMode==='straight')return 0;
   const k=K.kick,path=k.aim.path,ball=k.ball;
   const e=path[path.length-1];
   const dx=e.x-ball.x,dy=e.y-ball.y,L=Math.hypot(dx,dy)||1;
@@ -1912,7 +1978,7 @@ function updateKeeper(dt,t,g,h,prevG,f){
       keep.x=clamp(keep.x+Math.sign(keep.predict-keep.x)*140*keep.factor*dt, keep.startX-80, keep.startX+80);
     }
     // better keepers react a touch earlier
-    if(t>=0.68/Math.pow(keep.factor,0.7) && keep.predict!==null){
+    if(t>=0.62/Math.pow(keep.factor,0.7) && keep.predict!==null){
       keep.diving=true;
       const tgt=keep.predict;
       const dir=Math.sign(tgt-keep.x)||(Math.random()<.5?1:-1);
@@ -1965,7 +2031,7 @@ function finishShot(){
     const Hh=230-ty;
     // better keepers stretch further — with your base player it's exactly the same
     const kf=k.keeper?k.keeper.factor:1;
-    const reach=(Hh<=70?55:Math.max(14,55-(Hh-70)*0.8))*(kf*0.55+0.45);
+    const reach=(Hh<=70?58:Math.max(14,58-(Hh-70)*0.8))*(kf*0.58+0.42);
     if(Math.abs(tx-k.keeper.x)<=reach){ label=f.header?'Header saved!':'Saved by the keeper!'; }
     else label=f.header?'HEADER GOAL!':'GOAL!';
   }
@@ -2245,6 +2311,11 @@ function renderPlace(){
       c.fillText('\u2717',hx,hy);
     }
   }
+  // Hovering inside the penalty box: tell the player it becomes a penalty kick.
+  if(hx>=0&&hy>=0&&k.hovOk&&inPenaltyArea(hx,hy)){
+    c.fillStyle='#ffd23f'; c.font='700 15px Nunito,sans-serif';
+    c.fillText('PENALTY KICK — no wall, just the keeper!',480,470);
+  }
   c.fillStyle='#ffd23f'; c.font='700 16px Nunito,sans-serif';
   c.fillText('Tap around the pitch to place your free kick',480,566);
 }
@@ -2353,7 +2424,11 @@ function drawKicker(){
   const c=K.ctx,k=K.kick;
   const look=getLook(state.sel);
   const sc=ps(k.kicker.y)*1.14;
-  drawPerson(c,k.kicker.x,k.kicker.y,sc,look,{back:true,name:look.name,num:look.num,field:true,hl:true});
+  // Kicking pose: the leg sweeps forward as the run-up ends and stays through the strike.
+  let kick=0;
+  if(k.phase==='runup'&&k.flight){ kick=clamp((0.22-k.flight.runup)/0.04,0,1); }
+  else if(k.phase==='fly'||k.phase==='result'){ kick=1; }
+  drawPerson(c,k.kicker.x,k.kicker.y,sc,look,{back:true,name:look.name,num:look.num,field:true,hl:true,kick:kick});
 }
 function drawKeeper(){
   const c=K.ctx,k=K.kick,keep=k.keeper;
@@ -2508,6 +2583,13 @@ function drawAimUI(){
       if(!wide && off){ const w=Math.sin(Math.PI*Math.pow(t,0.7)); p.x+=perp.x*off*0.12*w; p.y+=perp.y*off*0.12*w; }
       c.lineTo(p.x,p.y); }
     c.stroke(); c.restore();
+    // Straight mode shows a little label so you know the ball won't swerve.
+    if(shotMode==='straight'){
+      c.save(); c.font='700 13px Nunito,sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+      c.lineWidth=4; c.strokeStyle='rgba(0,0,0,.6)'; c.fillStyle='#fff';
+      c.strokeText('STRAIGHT',ball.x,ball.y-34); c.fillText('STRAIGHT',ball.x,ball.y-34);
+      c.restore();
+    }
     // a little curl arrow showing which way it will bend
     if(!wide && Math.abs(off)>8){
       const mid={x:(ball.x+tx)/2+perp.x*off, y:(ball.y+ty)/2+perp.y*off};
@@ -2582,11 +2664,13 @@ function kickLoop(now){
   requestAnimationFrame(kickLoop);
 }
 $('kkAgain').addEventListener('click',()=>{ $('kkOverlay').classList.remove('on'); startKickRound(); });
+$('kkMode').addEventListener('click',toggleShotMode);
 
 function init(){
   loadState();
   buildStadium();
   updateSndBtn();
+  updateShotModeBtn();
   refreshChips();
   renderHome();
   requestAnimationFrame(kickLoop);
