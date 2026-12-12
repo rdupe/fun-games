@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "parcore-master",
   "title": "Parcore Master",
-  "palette": { "primary": "#1E88E5", "accent": "#FFB300", "background": "#141E30", "text": "#FFFFFF" },
+  "palette": { "primary": "#d9a066", "accent": "#ff6b35", "background": "#35121f", "text": "#fff3e0" },
   "characters": [
     { "id": "coach-ace", "name": "Coach Ace", "role": "guide" }
   ],

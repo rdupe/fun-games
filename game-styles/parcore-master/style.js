@@ -1,4 +1,4 @@
-// PARCORE MASTER — a first-person 3D parkour game for the learning engine.
+//and gaesetlye  PARCORE MASTER — a first-person 3D parkour game for the learning engine.
 //
 // The engine is the teacher; this game is the stadium.
 //   - The engine picks every question (shown at each level gate), checks the answer and
@@ -16,22 +16,33 @@
 // ----- CONFIG: every tunable number in one place -----
 const CONFIG = {
   eyeHeight: 1.6,        // how high the camera sits above the feet
-  moveSpeed: 5.2,        // walking speed, units per second
-  jumpSpeed: 8.0,        // how fast the player leaps up
+  moveSpeed: 5.5,        // walking speed, units per second
+  jumpSpeed: 8.6,        // how fast the player leaps up
   gravity: 20,           // how fast they fall back down
   startW: 16, startD: 16,// the big starting platform
   platW: 7, platD: 7,    // the size of the platforms you jump between
   platH: 1.1,            // how thick each platform is
-  gapBase: 3.4, gapStep: 0.9,   // desired gap between platforms (grows with each level, then the physics cap steps in)
+  gapBase: 2.6, gapStep: 0.9,   // desired gap between platforms (grows with each level, then the physics cap steps in)
   sideBase: 1.6, sideStep: 0.7, // sideways wiggle in the course
   upBase: 1.2, upStep: 0.5,     // highest a platform can rise in one jump
   downBase: 2.2, downStep: 0.6, // how far a platform can drop
   perLevel: 10,          // platforms you must clear before a question gate
+  coyoteTime: 0.12,      // jump still works a moment after leaving an edge
+  jumpBuffer: 0.15,      // pressing jump just before landing still jumps
+  landPad: 0.25,         // a tiny bit of extra edge when landing/standing (forgiveness)
   fov: 74 * Math.PI / 180,
   near: 0.15, far: 500,
   maxPitch: 1.5,         // how far you can look up or down
   lookSpeed: 0.0038,     // mouse look
   lookTouch: 0.0055,     // touch look
+  camDist: 3.1,          // third-person camera: how far behind the ninja
+  camUp: 1.9,            // and how high above their feet
+  lookDown: 0.24,        // default tilt so you see the ninja and the path ahead
+  maxPitchUp: 0.6,       // how far the mouse can look up
+  maxPitchDown: 0.55,    // how far the mouse can look down
+  tokenCorrect: 15,      // tokens for a correct answer
+  tokenCorrectHint: 8,   // tokens for a correct answer after hints
+  tokenEffort: 2,        // small tokens for trying (never nothing)
   shakeMax: 0.4,         // screen shake on landing (reduced if prefers-reduced-motion)
   maxParticles: 130,
   fallRespawn: 6,        // fall this far below a platform and you respawn on it
@@ -72,6 +83,29 @@ function hexToRgb(hex) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+// ----- SHOP DATA: playable ninjas and weapons on their backs -----
+// All characters are original (house rule: never copy movie, game or TV characters).
+const CHARACTERS = [
+  { id: "shadow", name: "Shadow", price: 0, suit: "#22222a", accent: "#d62828", band: "#e63946", emblem: "#e63946" },
+  { id: "ember",  name: "Ember",  price: 60,  suit: "#4a1620", accent: "#f4a261", band: "#f77f00", emblem: "#f4a261" },
+  { id: "frost",  name: "Frost",  price: 100, suit: "#16324a", accent: "#7fd8ff", band: "#4cc9f0", emblem: "#a8e6ff" },
+  { id: "storm",  name: "Storm",  price: 140, suit: "#1d2233", accent: "#ffe066", band: "#ffd60a", emblem: "#ffd60a" },
+  { id: "moss",   name: "Moss",   price: 190, suit: "#1c3018", accent: "#a5d6a7", band: "#6fbf43", emblem: "#a5d6a7" },
+  { id: "moon",   name: "Moon",   price: 260, suit: "#3a3a44", accent: "#f1f3f5", band: "#e9ecef", emblem: "#ffffff" },
+];
+
+const WEAPONS = [
+  { id: "none",      name: "Bare hands",       price: 0,   kind: "none",      icon: "🥋" },
+  { id: "shuriken",  name: "Ninja star",       price: 30,  kind: "shuriken",  icon: "✴️" },
+  { id: "katana-1",  name: "One katana",       price: 80,  kind: "katana",    count: 1, icon: "🗡️" },
+  { id: "katana-2",  name: "Two katanas",      price: 140, kind: "katana",    count: 2, icon: "🗡️🗡️" },
+  { id: "katana-3",  name: "Three katanas",    price: 200, kind: "katana",    count: 3, icon: "🗡️🗡️🗡️" },
+  { id: "nunchucks", name: "Nunchucks",        price: 90,  kind: "nunchucks", icon: "⛓️" },
+  { id: "staff",     name: "Bō staff",         price: 120, kind: "staff",     icon: "🥢" },
+];
+const WEAPON_BY_ID = Object.fromEntries(WEAPONS.map((w) => [w.id, w]));
+const CHARACTER_BY_ID = Object.fromEntries(CHARACTERS.map((c) => [c.id, c]));
+
 // ----- The game style -----
 export default {
   schemaVersion: 1,
@@ -105,6 +139,7 @@ export default {
         .pm-overlay { position: absolute; inset: 0; display: grid; place-content: center; gap: 16px;
                       text-align: center; padding: 20px; box-sizing: border-box; background: rgb(10 14 30 / .74); }
         .pm-overlay[hidden] { display: none; }
+        #pm-shop { place-content: start center; overflow-y: auto; padding: 20px 16px 48px; }
         .pm-title { font-size: 44px; margin: 0; }
         .pm-sub { font-size: 20px; max-width: 560px; margin: 0 auto; line-height: 1.55; }
         .pm-slot { background: rgb(0 0 0 / .35); border-radius: 16px; padding: 16px; min-width: 320px; min-height: 200px; }
@@ -114,6 +149,24 @@ export default {
         .pm-look { right: 104px; width: min(44%, 420px); height: 92px; border-radius: 18px; }
         .pm-jump { right: 16px; width: 76px; height: 76px; font-size: 30px; color: #fff; background: var(--fg-accent); border: 0; }
         .pm-joy[hidden], .pm-look[hidden], .pm-jump[hidden] { display: none; }
+        .pm-tokens { background: rgb(0 0 0 / .45); border-radius: 12px; padding: 6px 12px; font-size: 18px;
+                     display: inline-flex; align-items: center; gap: 6px; }
+        .pm-toast { position: absolute; left: 50%; bottom: 130px; transform: translateX(-50%);
+                    background: var(--fg-accent); color: #141e30; font-weight: 700; font-size: 22px;
+                    border-radius: 14px; padding: 8px 18px; pointer-events: none; }
+        .pm-toast[hidden] { display: none; }
+        .pm-shop-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; max-width: 720px; }
+        .pm-shop-grid button { font: inherit; font-size: 18px; min-height: 92px; padding: 10px; border-radius: 14px; cursor: pointer;
+                               border: 2px solid rgb(255 255 255 / .35); background: rgb(255 255 255 / .08); color: var(--fg-text); }
+        .pm-shop-grid button.pm-owned { border-color: var(--fg-accent); }
+        .pm-shop-grid button.pm-equipped { background: var(--fg-accent); color: #141e30; font-weight: 700; }
+        .pm-shop-grid button:focus-visible { outline: 4px solid #ffb300; outline-offset: 2px; }
+        .pm-shop-head { font-size: 16px; letter-spacing: 1px; opacity: .8; margin: 4px 0 0; }
+        .pm-ninja-badge { width: 46px; height: 54px; margin: 0 auto 6px; border-radius: 10px; position: relative;
+                          box-shadow: inset 0 0 0 2px rgb(255 255 255 / .25); }
+        .pm-ninja-badge::after { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 7px;
+                                 background: var(--nb-band, #fff); border-radius: 3px; }
+        .pm-shop p { margin: 4px 0; }
       </style>
       <div class="pm">
         <canvas id="pmc"></canvas>
@@ -123,19 +176,25 @@ export default {
             <div class="pm-pill">Best level: <b id="pm-best">1</b></div>
           </div>
           <div class="r">
+            <button class="pm-btn" id="pm-shop-btn" aria-label="Ninja shop">🛒</button>
             <button class="pm-btn" id="pm-mute" aria-label="Mute sound">🔊</button>
             <button class="pm-btn" id="pm-pause" aria-label="Pause">⏸</button>
           </div>
         </div>
+        <div class="pm-hud">
+          <span class="pm-tokens">🪙 <b id="pm-tokens">0</b></span>
+        </div>
+        <div class="pm-toast" id="pm-toast" hidden></div>
         <div class="pm-bubble" hidden><span class="pm-name"></span><span class="pm-text"></span></div>
 
         <div class="pm-overlay" id="pm-title">
           <h1 class="pm-title">Parcore Master</h1>
           <p class="pm-sub">Jump from platform to platform. Clear 10 platforms, then answer a question to unlock
-            the next level. Follow the glowing platform! Best with a keyboard and mouse — on a tablet, use the
-            on-screen controls.</p>
+            the next level. Answer right to win 🪙 tokens and spend them in the shop — new ninjas and weapons for
+            your back! Best with a keyboard and mouse — on a tablet, use the on-screen controls.</p>
           <p class="pm-sub">Arrows: move · Mouse: look · Space: jump · P: pause</p>
           <button class="pm-btn" id="pm-start" style="font-size:24px">▶ Start</button>
+          <button class="pm-btn" id="pm-title-shop">🛒 Ninja shop</button>
         </div>
 
         <div class="pm-overlay" id="pm-paused" hidden>
@@ -154,6 +213,17 @@ export default {
           <p class="pm-title">Well played!</p>
           <div id="pm-end-report" class="pm-sub"></div>
           <button class="pm-btn" id="pm-again" style="font-size:22px">Play again</button>
+        </div>
+
+        <div class="pm-overlay" id="pm-shop" hidden>
+          <p class="pm-title" style="font-size:32px">🛒 Ninja shop</p>
+          <p class="pm-sub" style="max-width:none">🪙 <b id="pm-shop-tokens">0</b> tokens · answer questions right to earn more</p>
+          <p class="pm-shop-head">NINJAS</p>
+          <div class="pm-shop-grid" id="pm-shop-ninjas" style="margin:0 auto"></div>
+          <p class="pm-shop-head">WEAPONS (on your back)</p>
+          <div class="pm-shop-grid" id="pm-shop-weapons" style="margin:0 auto"></div>
+          <p class="pm-sub" id="pm-shop-msg" aria-live="polite" style="min-height:1.6em;max-width:none"></p>
+          <button class="pm-btn" id="pm-shop-close">Back to the game</button>
         </div>
 
         <div class="pm-touch pm-joy" id="pm-joy" hidden></div>
@@ -188,7 +258,7 @@ export default {
 
     // ----- 2. STATE: everything that changes while playing -----
     const state = {
-      mode: "title",          // title | playing | paused | gate | end
+      mode: "title",          // title | playing | paused | gate | shop | end
       yaw: Math.PI,           // face down the course (+Z)
       pitch: 0,
       x: 0, y: 0, z: 0,       // feet position
@@ -203,11 +273,18 @@ export default {
       platforms: [],
       particles: [],
       shake: 0,
+      squash: 0,              // landing squash-and-stretch (0..1)
       moveF: 0, moveR: 0,     // movement input from keyboard or joystick
-      jumpQueued: false,
+      jumpBuffer: 0,          // how long a jump press stays "remembered"
+      coyote: 0,              // how long jumping still works after leaving an edge
       bob: 0,
       raf: 0,
       last: performance.now(),
+      tokens: 0,              // shop money earned by answering questions
+      character: "shadow",    // the ninja the player sees (equipped)
+      weapon: "none",         // the weapon on their back (equipped)
+      ownedCharacters: ["shadow"],
+      ownedWeapons: ["none"],
     };
     const rng = mulberry32((Date.now() ^ (Math.random() * 1e9)) >>> 0);
 
@@ -248,17 +325,35 @@ export default {
       saveGame();
     }
 
-    // ----- 9. STORAGE (only settings and best level; try/catch so embedded frames still play) -----
+    // ----- 9. STORAGE (settings, tokens and shop; try/catch so embedded frames still play) -----
     const SAVE_KEY = "arcade.parcore-master.v1";
+    function validList(list, ids) {
+      return Array.isArray(list) ? list.filter((x) => typeof x === "string" && ids.has(x)) : [];
+    }
     function loadGame() {
       try {
         const data = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}");
         if (typeof data.muted === "boolean") muted = data.muted;
         if (Number.isInteger(data.bestLevel) && data.bestLevel >= 1) state.bestLevel = data.bestLevel;
+        if (Number.isInteger(data.tokens) && data.tokens >= 0) state.tokens = data.tokens;
+        const charIds = new Set(CHARACTERS.map((c) => c.id));
+        const weapIds = new Set(WEAPONS.map((w) => w.id));
+        const chars = validList(data.ownedCharacters, charIds);
+        const weaps = validList(data.ownedWeapons, weapIds);
+        if (chars.length > 0) state.ownedCharacters = chars;
+        if (weaps.length > 0) state.ownedWeapons = weaps;
+        if (state.ownedCharacters.includes(data.character)) state.character = data.character;
+        if (state.ownedWeapons.includes(data.weapon)) state.weapon = data.weapon;
       } catch { /* saving blocked: play anyway */ }
     }
     function saveGame() {
-      try { localStorage.setItem(SAVE_KEY, JSON.stringify({ muted, bestLevel: state.bestLevel })); } catch { /* ignore */ }
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify({
+          muted, bestLevel: state.bestLevel, tokens: state.tokens,
+          character: state.character, weapon: state.weapon,
+          ownedCharacters: state.ownedCharacters, ownedWeapons: state.ownedWeapons,
+        }));
+      } catch { /* ignore */ }
     }
 
     // ----- 3. SETUP: canvas sizing (high-DPI aware) -----
@@ -338,6 +433,12 @@ export default {
     }
     function bump(amount) { state.shake = Math.min(CONFIG.shakeMax, state.shake + amount); }
 
+    // Is the player's feet within a platform's bounds (with a little forgiveness)?
+    function onPlatformBounds(p, x, z) {
+      return x >= p.cx - p.w / 2 - CONFIG.landPad && x <= p.cx + p.w / 2 + CONFIG.landPad &&
+             z >= p.cz - p.d / 2 - CONFIG.landPad && z <= p.cz + p.d / 2 + CONFIG.landPad;
+    }
+
     function updatePlayer(dt) {
       const s = state;
       const fhx = Math.sin(s.yaw), fhz = -Math.cos(s.yaw);
@@ -352,29 +453,34 @@ export default {
       if (s.grounded && (s.moveF !== 0 || s.moveR !== 0)) s.bob += dt * 11;
       else s.bob += dt * 2;
 
-      if (s.jumpQueued && s.grounded) {
-        s.vy = CONFIG.jumpSpeed; s.grounded = false; s.jumpQueued = false;
+      // ---- Jump: buffer + coyote time, so the game feels fair ----
+      if (s.jumpBuffer > 0) s.jumpBuffer = Math.max(0, s.jumpBuffer - dt);
+      if (s.coyote > 0) s.coyote = Math.max(0, s.coyote - dt);
+      if ((s.grounded || s.coyote > 0) && s.jumpBuffer > 0) {
+        s.vy = CONFIG.jumpSpeed;
+        s.grounded = false;
+        s.coyote = 0;
+        s.jumpBuffer = 0;
         playJump();
         const p = s.platforms[s.onPlatform] ?? s.platforms[0];
         puff(p.cx, p.top + 0.1, p.cz, "rgba(255,255,255,0.5)", 6);
       }
 
-      const prevY = s.y;
+      // ---- Gravity ----
       s.vy -= CONFIG.gravity * dt;
       s.y += s.vy * dt;
 
+      // ---- Land: the golden rule is you can never be below a platform you're over ----
       if (!s.grounded) {
         let landedOn = -1;
         for (const p of s.platforms) {
-          if (s.x >= p.cx - p.w / 2 && s.x <= p.cx + p.w / 2 &&
-              s.z >= p.cz - p.d / 2 && s.z <= p.cz + p.d / 2) {
-            if (prevY >= p.top && s.y <= p.top) { landedOn = p.i; break; }
-          }
+          if (onPlatformBounds(p, s.x, s.z) && s.y <= p.top) { landedOn = p.i; break; }
         }
         if (landedOn >= 0) {
-          s.y = s.platforms[landedOn].top; s.vy = 0; s.grounded = true; s.onPlatform = landedOn;
-          playLand(); bump(0.06);
           const p = s.platforms[landedOn];
+          s.y = p.top; s.vy = 0; s.grounded = true; s.onPlatform = landedOn;
+          s.coyote = 0;
+          playLand(); bump(0.06); s.squash = 1;
           puff(p.cx, p.top + 0.1, p.cz, "rgba(255,255,255,0.5)", 8);
           onLand(landedOn);
         } else {
@@ -382,10 +488,16 @@ export default {
           if (s.y < safe.top - CONFIG.fallRespawn) respawn();
         }
       } else {
+        // Standing: keep the feet glued to the surface, and watch for walking off.
         const p = s.platforms[s.onPlatform];
-        if (p && !(s.x >= p.cx - p.w / 2 && s.x <= p.cx + p.w / 2 &&
-                   s.z >= p.cz - p.d / 2 && s.z <= p.cz + p.d / 2)) {
-          s.grounded = false; // walked off the edge
+        if (p) {
+          s.y = p.top;
+          s.vy = 0;
+          if (!onPlatformBounds(p, s.x, s.z)) {
+            s.grounded = false;
+            s.coyote = CONFIG.coyoteTime; // a last chance to jump from the edge
+            s.onPlatform = -1;
+          }
         }
       }
     }
@@ -407,6 +519,15 @@ export default {
     const bgRGB = hexToRgb(world.palette.background);
     const platRGB = hexToRgb(world.palette.primary);   // reached platforms
     const goalRGB = hexToRgb(world.palette.accent);    // the glowing next platform
+    // A warm red-sky horizon, like embers at sunset.
+    const horizonRGB = [
+      bgRGB[0] * 0.55 + goalRGB[0] * 0.45,
+      bgRGB[1] * 0.55 + goalRGB[1] * 0.45,
+      bgRGB[2] * 0.55 + goalRGB[2] * 0.45,
+    ];
+    // Drifting embers floating up in the red sky.
+    const embers = [];
+    for (let i = 0; i < 30; i++) embers.push({ x: Math.random(), y: Math.random(), speed: 0.015 + Math.random() * 0.05, r: 0.8 + Math.random() * 1.8, seed: Math.random() * 100 });
 
     // A few distant city-block boxes for atmosphere (original, drawn in code).
     const cityBlocks = [];
@@ -496,20 +617,45 @@ export default {
 
       const shakeX = s.shake > 0 ? (Math.random() - 0.5) * s.shake * 40 * dpr : 0;
       const shakeY = s.shake > 0 ? (Math.random() - 0.5) * s.shake * 40 * dpr : 0;
-      const eye = { x: s.x, y: s.y + CONFIG.eyeHeight + Math.sin(s.bob) * 0.05, z: s.z };
-      const basis = cameraBasis(s.yaw, s.pitch);
-      const cam = { x: eye.x, y: eye.y, z: eye.z };
+      // Third-person camera: ride behind and above the ninja, looking at the path ahead.
+      const fhx = Math.sin(s.yaw), fhz = -Math.cos(s.yaw);
+      const lookPitch = s.pitch - CONFIG.lookDown;
+      const basis = cameraBasis(s.yaw, lookPitch);
+      const cam = {
+        x: s.x - fhx * CONFIG.camDist,
+        y: s.y + CONFIG.eyeHeight + CONFIG.camUp + Math.sin(s.bob) * 0.03,
+        z: s.z - fhz * CONFIG.camDist,
+      };
 
-      // Sky
+      // Sky: deep red up top, warm ember glow near the horizon.
       const sky = ctx.createLinearGradient(0, 0, 0, H);
       sky.addColorStop(0, `rgb(${bgRGB[0]},${bgRGB[1]},${bgRGB[2]})`);
-      sky.addColorStop(1, `rgb(${Math.round(bgRGB[0] * 0.55)},${Math.round(bgRGB[1] * 0.55)},${Math.round(bgRGB[2] * 0.78)})`);
+      sky.addColorStop(0.55, `rgb(${Math.round(horizonRGB[0])},${Math.round(horizonRGB[1])},${Math.round(horizonRGB[2])})`);
+      sky.addColorStop(1, `rgb(${Math.round(goalRGB[0] * 0.8)},${Math.round(goalRGB[1] * 0.6)},${Math.round(goalRGB[2] * 0.45)})`);
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, W, H);
+      // The red sun's soft glow.
+      const sunX = W * 0.7, sunY = H * 0.44;
+      const sun = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, H * 0.55);
+      sun.addColorStop(0, "rgba(255,120,50,0.5)");
+      sun.addColorStop(0.35, "rgba(255,90,40,0.2)");
+      sun.addColorStop(1, "rgba(255,90,40,0)");
+      ctx.fillStyle = sun;
+      ctx.fillRect(0, 0, W, H);
+      // Stars, then embers drifting up through the red sky.
       ctx.fillStyle = "rgba(255,255,255,0.7)";
       for (const st of stars) {
         ctx.globalAlpha = 0.3 + 0.45 * (0.5 + 0.5 * Math.sin(time + st.x * 50));
         ctx.fillRect(st.x * W, st.y * H, st.r * dpr, st.r * dpr);
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#ffb26b";
+      for (const em of embers) {
+        const yy = (em.y - time * em.speed + 1) % 1;
+        ctx.globalAlpha = 0.35 + 0.4 * (0.5 + 0.5 * Math.sin(time * 3 + em.seed));
+        ctx.beginPath();
+        ctx.arc(em.x * W, yy * H, em.r * dpr, 0, TAU);
+        ctx.fill();
       }
       ctx.globalAlpha = 1;
 
@@ -518,7 +664,7 @@ export default {
 
       const faces = [];
       for (const b of cityBlocks) {
-        addBoxFaces({ x: b.x - b.w / 2, y: -2 - b.h, z: b.z - b.d / 2, w: b.w, h: b.h, d: b.d }, [96, 116, 168], cam, basis, faces, 1, b.shade);
+        addBoxFaces({ x: b.x - b.w / 2, y: -2 - b.h, z: b.z - b.d / 2, w: b.w, h: b.h, d: b.d }, [58, 26, 42], cam, basis, faces, 1, b.shade);
       }
       for (const p of s.platforms) {
         const isGoal = p.i === s.nextTarget;
@@ -560,6 +706,9 @@ export default {
         ctx.beginPath(); ctx.arc(pr.x, pr.y, (focal * 0.06) / pr.zl * dpr, 0, TAU); ctx.fill();
       }
       ctx.globalAlpha = 1;
+
+      // Your ninja, right in the middle of the action.
+      drawNinja(cam, basis, focal, dpr, time);
       ctx.restore();
     }
 
@@ -567,6 +716,157 @@ export default {
       updatePlayer(dt);
       updateParticles(dt);
       if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 1.6);
+      if (state.squash > 0) state.squash = Math.max(0, state.squash - dt * 4);
+    }
+
+    // ----- The player's ninja, drawn as a billboard that always faces the camera -----
+    // We see their back: the suit, the headband tails and whatever weapon they carry.
+    function drawNinja(cam, basis, focal, dpr, time) {
+      const s = state;
+      const char = CHARACTER_BY_ID[s.character] ?? CHARACTERS[0];
+      const weapon = WEAPON_BY_ID[s.weapon] ?? WEAPONS[0];
+      const feet = project({ x: s.x, y: s.y, z: s.z }, cam, basis, {});
+      const chest = project({ x: s.x, y: s.y + 1.05, z: s.z }, cam, basis, {});
+      if (!feet || !chest) return;
+      const u = Math.max(4, feet.y - chest.y); // pixels per world-unit at this distance
+      const fx = feet.x, fy = feet.y;
+      const air = !s.grounded;
+
+      // A soft shadow, cast onto whatever platform is below the ninja.
+      let gy = s.y;
+      for (const p of s.platforms) {
+        if (p.top <= s.y + 0.01 && s.x >= p.cx - p.w / 2 && s.x <= p.cx + p.w / 2 &&
+            s.z >= p.cz - p.d / 2 && s.z <= p.cz + p.d / 2) gy = p.top;
+      }
+      const sfeet = project({ x: s.x, y: gy, z: s.z }, cam, basis, {});
+      if (sfeet) {
+        ctx.fillStyle = "rgba(0,0,0,0.35)";
+        ctx.beginPath();
+        ctx.ellipse(sfeet.x, sfeet.y, 0.5 * u, 0.14 * u, 0, 0, TAU);
+        ctx.fill();
+      }
+
+      const swing = s.moveF !== 0 || s.moveR !== 0 ? Math.sin(s.bob) : 0;
+      const sq = s.squash || 0;
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.scale(1 + sq * 0.18, 1 - sq * 0.24); // squash-and-stretch on landing
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      const limb = (pts, w, color) => {
+        // A light outline first, so the ninja is easy to spot against the red sky.
+        ctx.strokeStyle = "rgba(255,255,255,0.3)";
+        ctx.lineWidth = Math.max(2.5, (w + 0.06) * u);
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0] * u, -pts[0][1] * u);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * u, -pts[i][1] * u);
+        ctx.stroke();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(1.5, w * u);
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0] * u, -pts[0][1] * u);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * u, -pts[i][1] * u);
+        ctx.stroke();
+      };
+      const dot = (x, y, r, color) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x * u, -y * u, r * u, 0, TAU);
+        ctx.fill();
+      };
+      const hipY = 0.78;
+      // Legs (with a knee bend), swinging when they run, tucked when airborne.
+      const legA = air ? 0.4 : swing * 0.6;
+      const legB = air ? -0.4 : -swing * 0.6;
+      limb([[-0.11, 0], [-0.19 + legA * 0.3, 0.45], [-0.11 + legA, hipY]], 0.15, char.suit);
+      limb([[0.11, 0], [0.19 - legB * 0.3, 0.45], [0.11 - legB, hipY]], 0.15, char.suit);
+      dot(-0.11 + legA, 0.02, 0.07, char.accent);
+      dot(0.11 - legB, 0.02, 0.07, char.accent);
+      // Torso with a belt.
+      limb([[0, hipY], [0, 1.3]], 0.5, char.suit);
+      limb([[0, 0.85], [0, 0.93]], 0.52, char.accent);
+      // Arms (with elbows), swinging the opposite way.
+      const armA = air ? 0.55 : swing * 0.5;
+      const armB = air ? 0.55 : -swing * 0.5;
+      limb([[0.24, 1.22], [0.34 + armA * 0.2, 1.0], [0.3 + armA * 0.4, 0.78]], 0.13, char.suit);
+      limb([[-0.24, 1.22], [-0.34 - armB * 0.2, 1.0], [-0.3 - armB * 0.4, 0.78]], 0.13, char.suit);
+      dot(0.3 + armA * 0.4, 0.76, 0.07, char.accent);
+      dot(-0.3 - armB * 0.4, 0.76, 0.07, char.accent);
+      // Clan emblem on the back, then the head.
+      dot(0, 1.02, 0.09, char.emblem);
+      dot(0, 1.6, 0.23, char.suit);
+      // The headband (a red band) and its two flowing tails.
+      limb([[-0.2, 1.58], [0.2, 1.58]], 0.1, char.band);
+      const wave = Math.sin(time * 6) * 0.06;
+      ctx.strokeStyle = char.band;
+      ctx.lineWidth = Math.max(1.5, 0.07 * u);
+      ctx.beginPath();
+      ctx.moveTo(0.13 * u, -1.56 * u);
+      ctx.quadraticCurveTo(0.55 * u, -1.5 * u, 0.62 * u, -1.28 * u + wave * u);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0.13 * u, -1.6 * u);
+      ctx.quadraticCurveTo(0.5 * u, -1.7 * u, 0.66 * u, -1.5 * u + wave * u);
+      ctx.stroke();
+      // Weapon strapped on the back.
+      drawWeapon(0, 1.05, u, weapon, char);
+      ctx.restore();
+    }
+
+    // A weapon drawn on the ninja's back (screen space, scaled by u).
+    function drawWeapon(wx, wy, u, weapon, char) {
+      const k = weapon.kind;
+      ctx.save();
+      ctx.translate(wx * u, -wy * u);
+      if (k === "katana") {
+        const n = weapon.count || 1;
+        for (let i = 0; i < n; i++) {
+          ctx.save();
+          ctx.rotate((i - (n - 1) / 2) * 0.32);
+          ctx.fillStyle = "#dbe4f0";
+          ctx.fillRect(-0.035 * u, -1.35 * u, 0.07 * u, 1.25 * u);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(-0.035 * u, -1.35 * u, 0.02 * u, 1.25 * u);
+          ctx.fillStyle = "#8a5a2b";
+          ctx.fillRect(-0.09 * u, -0.16 * u, 0.18 * u, 0.05 * u);
+          ctx.fillStyle = "#2b2b33";
+          ctx.fillRect(-0.035 * u, -0.11 * u, 0.07 * u, 0.32 * u);
+          ctx.restore();
+        }
+      } else if (k === "shuriken") {
+        ctx.fillStyle = "#c2ccd8";
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * TAU + Math.PI / 8;
+          const r = i % 2 === 0 ? 0.3 : 0.13;
+          const px = Math.cos(a) * r * u, py = Math.sin(a) * r * u;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = char.band;
+        ctx.beginPath();
+        ctx.arc(0, 0, 0.05 * u, 0, TAU);
+        ctx.fill();
+      } else if (k === "nunchucks") {
+        ctx.lineCap = "round";
+        ctx.strokeStyle = "#b07a3e";
+        ctx.lineWidth = 0.09 * u;
+        ctx.beginPath(); ctx.moveTo(-0.16 * u, 0.12 * u); ctx.lineTo(-0.16 * u, -0.3 * u); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0.16 * u, 0.12 * u); ctx.lineTo(0.16 * u, -0.3 * u); ctx.stroke();
+        ctx.strokeStyle = "#9aa2ad";
+        ctx.lineWidth = 0.04 * u;
+        ctx.beginPath(); ctx.moveTo(-0.16 * u, 0.12 * u); ctx.lineTo(0.16 * u, 0.12 * u); ctx.stroke();
+      } else if (k === "staff") {
+        ctx.lineCap = "round";
+        ctx.strokeStyle = "#2b2b33";
+        ctx.lineWidth = 0.1 * u;
+        ctx.beginPath(); ctx.moveTo(0.2 * u, -0.24 * u); ctx.lineTo(0.28 * u, -0.34 * u); ctx.stroke();
+        ctx.strokeStyle = "#8a5a2b";
+        ctx.lineWidth = 0.1 * u;
+        ctx.beginPath(); ctx.moveTo(-0.28 * u, 0.1 * u); ctx.lineTo(0.28 * u, -0.34 * u); ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // ----- 4. INPUT: keyboard, mouse look, touch controls -----
@@ -578,6 +878,7 @@ export default {
     function onKeyDown(e) {
       ensureAudio();
       const k = e.key;
+      if (state.mode === "shop" && (k === "Escape" || k === "p" || k === "P")) { closeShop(); return; }
       if (state.mode === "title" && (k === "Enter" || k === " ")) { startGame(); return; }
       if (state.mode === "paused" && (k === "Escape" || k === " " || k === "Enter" || k === "p" || k === "P")) { resume(); return; }
       if (state.mode === "playing") {
@@ -586,7 +887,7 @@ export default {
           pressed.add(k); recomputeMove();
           return;
         }
-        if (k === " ") { e.preventDefault(); state.jumpQueued = true; return; }
+        if (k === " ") { e.preventDefault(); state.jumpBuffer = CONFIG.jumpBuffer; return; }
         if (k === "p" || k === "P" || k === "Escape") { pause(); return; }
       }
       if (k === "m" || k === "M") setMuted(!muted);
@@ -612,7 +913,7 @@ export default {
       lookX = e.clientX; lookY = e.clientY;
       const speed = e.pointerType === "touch" ? CONFIG.lookTouch : CONFIG.lookSpeed;
       state.yaw += dx * speed;
-      state.pitch = clamp(state.pitch - dy * speed, -CONFIG.maxPitch, CONFIG.maxPitch);
+      state.pitch = clamp(state.pitch - dy * speed, -CONFIG.maxPitchDown, CONFIG.maxPitchUp);
     });
     const stopLook = () => { looking = false; };
     canvas.addEventListener("pointerup", stopLook);
@@ -653,7 +954,7 @@ export default {
       const dx = e.clientX - padX, dy = e.clientY - padY;
       padX = e.clientX; padY = e.clientY;
       state.yaw += dx * CONFIG.lookTouch;
-      state.pitch = clamp(state.pitch - dy * CONFIG.lookTouch, -CONFIG.maxPitch, CONFIG.maxPitch);
+      state.pitch = clamp(state.pitch - dy * CONFIG.lookTouch, -CONFIG.maxPitchDown, CONFIG.maxPitchUp);
     });
     const lookEnd = () => { lookActive = false; };
     lookPad.addEventListener("pointerup", lookEnd);
@@ -661,7 +962,7 @@ export default {
 
     $("pm-jump").addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      if (state.mode === "playing") state.jumpQueued = true;
+      if (state.mode === "playing") state.jumpBuffer = CONFIG.jumpBuffer;
     });
 
     // ----- 7. UI + ENGINE GATE: every 10 platforms, a question from the engine -----
@@ -705,12 +1006,20 @@ export default {
       gateWaiting = false;
       const result = engine.answer(currentQuestion.id, response);
       if (result.correct) {
+        // Right! Earn tokens to spend in the shop.
+        const gain = result.firstTry ? CONFIG.tokenCorrect : CONFIG.tokenCorrectHint;
+        state.tokens += gain;
+        updateTokenHud(); saveGame();
+        toast(`+${gain} 🪙`);
         playCorrect();
         say("correct");
         advanceLevel();
         return;
       }
-      // Wrong: be kind, and show the engine's hint exactly as the engine wrote it.
+      // Wrong: be kind, show the engine's hint exactly as the engine wrote it, and
+      // give a tiny token for trying (never nothing, never a punishment).
+      state.tokens += CONFIG.tokenEffort;
+      updateTokenHud(); saveGame();
       playWrong();
       say("wrongGentle");
       widget.showHint(result.hint);
@@ -742,7 +1051,7 @@ export default {
       buildLevel(state.gameLevel);
       state.mode = "playing";
       $("pm-title").hidden = true;
-      state.jumpQueued = true; // one small hop to celebrate
+      state.jumpBuffer = 0.3; // one small hop to celebrate
       playJump();
       say("correct");
     }
@@ -756,7 +1065,7 @@ export default {
       const report = $("pm-end-report");
       report.replaceChildren();
       const lines = [
-        `Level reached: ${state.gameLevel}`, `Best level: ${state.bestLevel}`,
+        `Level reached: ${state.gameLevel}`, `Best level: ${state.bestLevel}`, `Tokens: 🪙 ${state.tokens}`,
         `Right first time: ${summary.firstTryCorrect} of ${summary.questions}`,
         `Great at: ${summary.greatAt.map((x) => x.title).join(", ") || "keep going!"}`,
         `Practise next: ${summary.practiseNext.map((x) => x.label ?? x.title).join(", ") || "nothing, nice!"}`,
@@ -792,6 +1101,120 @@ export default {
     window.addEventListener("blur", onHidden);
     window.addEventListener("orientationchange", resize);
 
+    // ----- TOKENS + TOAST: feedback for earning and spending -----
+    let toastTimer = 0;
+    function toast(text) {
+      const el = $("pm-toast");
+      el.textContent = text;
+      el.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.hidden = true; }, 1400);
+    }
+    function updateTokenHud() {
+      $("pm-tokens").textContent = state.tokens;
+      $("pm-shop-tokens").textContent = state.tokens;
+    }
+
+    // ----- THE SHOP: ninjas and weapons, bought with tokens -----
+    let shopFrom = ""; // where the shop was opened from: "title" | "playing"
+    function openShop(from) {
+      shopFrom = from;
+      if (state.mode === "playing") widget?.lock(); // freeze the question widget if one is up
+      state.mode = "shop";
+      buildShop();
+      $("pm-shop").hidden = false;
+      $("pm-shop-close").focus();
+    }
+    function closeShop() {
+      $("pm-shop").hidden = true;
+      $("pm-shop-msg").textContent = "";
+      if (shopFrom === "title") { state.mode = "title"; $("pm-title-shop").focus(); }
+      else { state.mode = "playing"; if (gateWaiting) widget?.unlock(); }
+    }
+    function buildShop() {
+      const ninjaBox = $("pm-shop-ninjas");
+      const weapBox = $("pm-shop-weapons");
+      ninjaBox.replaceChildren();
+      weapBox.replaceChildren();
+      $("pm-shop-tokens").textContent = state.tokens;
+      for (const c of CHARACTERS) {
+        const owned = state.ownedCharacters.includes(c.id);
+        const equipped = state.character === c.id;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = owned ? "pm-owned" : "";
+        if (equipped) btn.className += " pm-equipped";
+        const badge = document.createElement("div");
+        badge.className = "pm-ninja-badge";
+        badge.style.background = c.suit;
+        badge.style.setProperty("--nb-band", c.band);
+        const name = document.createElement("p"); name.textContent = c.name;
+        const info = document.createElement("p");
+        info.textContent = equipped ? "✓ equipped" : owned ? "Owned — tap to equip" : `🪙 ${c.price}`;
+        btn.append(badge, name, info);
+        btn.addEventListener("click", () => buyCharacter(c.id));
+        ninjaBox.append(btn);
+      }
+      for (const w of WEAPONS) {
+        const owned = state.ownedWeapons.includes(w.id);
+        const equipped = state.weapon === w.id;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = owned ? "pm-owned" : "";
+        if (equipped) btn.className += " pm-equipped";
+        const icon = document.createElement("p"); icon.textContent = w.icon;
+        icon.style.fontSize = "26px"; icon.style.margin = "2px 0";
+        const name = document.createElement("p"); name.textContent = w.name;
+        const info = document.createElement("p");
+        info.textContent = equipped ? "✓ equipped" : owned ? "Owned — tap to equip" : `🪙 ${w.price}`;
+        btn.append(icon, name, info);
+        btn.addEventListener("click", () => buyWeapon(w.id));
+        weapBox.append(btn);
+      }
+      playLand(); // small click so the shop feels alive
+    }
+    function buyCharacter(id) {
+      const c = CHARACTER_BY_ID[id];
+      if (!c) return;
+      if (state.ownedCharacters.includes(id)) {
+        state.character = id; saveGame(); buildShop();
+        toast(`${c.name} equipped!`); playCorrect();
+        return;
+      }
+      if (state.tokens >= c.price) {
+        state.tokens -= c.price;
+        state.ownedCharacters.push(id);
+        state.character = id;
+        saveGame(); buildShop();
+        toast(`Bought ${c.name}!`); playCorrect();
+      } else {
+        $("pm-shop-msg").textContent = `You need ${c.price - state.tokens} more 🪙 for ${c.name}. Answer questions right to earn tokens!`;
+        playWrong();
+      }
+    }
+    function buyWeapon(id) {
+      const w = WEAPON_BY_ID[id];
+      if (!w) return;
+      if (state.ownedWeapons.includes(id)) {
+        state.weapon = id; saveGame(); buildShop();
+        toast(`${w.name} equipped!`); playCorrect();
+        return;
+      }
+      if (state.tokens >= w.price) {
+        state.tokens -= w.price;
+        state.ownedWeapons.push(id);
+        state.weapon = id;
+        saveGame(); buildShop();
+        toast(`Bought ${w.name}!`); playCorrect();
+      } else {
+        $("pm-shop-msg").textContent = `You need ${w.price - state.tokens} more 🪙 for ${w.name}. Answer questions right to earn tokens!`;
+        playWrong();
+      }
+    }
+    $("pm-shop-btn").addEventListener("click", () => { if (state.mode === "playing") openShop("playing"); });
+    $("pm-title-shop").addEventListener("click", () => openShop("title"));
+    $("pm-shop-close").addEventListener("click", closeShop);
+
     // ----- The engine's own events: skill level-ups and round end -----
     const unsubscribe = [
       engine.on("levelUp", () => say("levelUp")),
@@ -814,7 +1237,13 @@ export default {
     loadGame();
     $("pm-mute").textContent = muted ? "🔇" : "🔊";
     $("pm-best").textContent = state.bestLevel;
+    updateTokenHud();
+    buildShop();
     resize();
+
+    // A small debug handle for automated tests (no private data in here).
+    globalThis.__parcore = state;
+
     frame(state.last);
 
     $("pm-mute").addEventListener("click", () => { ensureAudio(); setMuted(!muted); });
