@@ -9,6 +9,7 @@ No ads, no accounts, no personal data. Everything runs in the browser.
 The site is published with GitHub Pages at <https://rdupe.github.io/fun-games/>.
 
 - [Math Kick Legends](https://rdupe.github.io/fun-games/games/math-kick-legends/)
+- [Parcore Master](https://rdupe.github.io/fun-games/game-styles/parcore-master/)
 
 ## Run the tests
 

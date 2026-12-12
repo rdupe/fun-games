@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "parcore-master",
+  "title": "Parcore Master",
+  "palette": { "primary": "#1E88E5", "accent": "#FFB300", "background": "#141E30", "text": "#FFFFFF" },
+  "characters": [
+    { "id": "coach-ace", "name": "Coach Ace", "role": "guide" }
+  ],
+  "lines": {
+    "correct": ["Clean landing!", "Butter!", "Smooth run!", "Nailed it!", "Stuck the landing!"],
+    "wrongGentle": ["Close one.", "Wipe out, but you get up.", "Nice try, keep going."],
+    "hintIntro": ["Coach Ace says:", "Pro tip from Coach Ace:"],
+    "levelUp": ["New trick unlocked!", "You moved up a rank!"],
+    "mastered": ["Mastery badge earned!", "Legend status!"],
+    "roundEnd": ["End of the run! Here's your report."]
+  }
+}

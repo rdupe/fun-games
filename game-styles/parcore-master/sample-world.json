@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "sample-stadium",
+  "title": "Sample Stadium",
+  "palette": { "primary": "#0D47A1", "accent": "#1E88E5", "background": "#0D1B2A", "text": "#FFFFFF" },
+  "characters": [
+    { "id": "coach-bolt", "name": "Coach Bolt", "role": "guide" }
+  ],
+  "lines": {
+    "correct": ["Goal!", "Top corner!", "What a strike!"],
+    "wrongGentle": ["Close one.", "Nice try, keep going."],
+    "hintIntro": ["Here's a tip:"],
+    "levelUp": ["You're moving up a division!"],
+    "mastered": ["Trophy unlocked!"],
+    "roundEnd": ["Full time! Here's your match report."]
+  }
+}
