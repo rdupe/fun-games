@@ -262,9 +262,11 @@ export default {
 
     // ----- 3. SETUP: canvas sizing (high-DPI aware) -----
     function resize() {
+      // The canvas fills the browser window (the game container may be 0-tall on some pages,
+      // so always measure the window itself).
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(root.clientWidth * dpr);
-      canvas.height = Math.round(root.clientHeight * dpr);
+      canvas.width = Math.max(1, Math.round(window.innerWidth * dpr));
+      canvas.height = Math.max(1, Math.round(window.innerHeight * dpr));
       canvas._dpr = dpr;
     }
     window.addEventListener("resize", resize);
