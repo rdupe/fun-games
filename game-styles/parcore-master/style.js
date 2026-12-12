@@ -55,10 +55,11 @@ function cameraBasis(yaw, pitch) {
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
   const F = { x: Math.sin(yaw) * cp, y: sp, z: -Math.cos(yaw) * cp }; // forward
   const R = { x: Math.cos(yaw), y: 0, z: Math.sin(yaw) };             // right
-  const U = {                                                          // up
-    x: F.y * R.z - F.z * R.y,
-    y: F.z * R.x - F.x * R.z,
-    z: F.x * R.y - F.y * R.x,
+  // Up is right × forward, so up really points up (this keeps the world the right way round).
+  const U = {
+    x: R.y * F.z - R.z * F.y,
+    y: R.z * F.x - R.x * F.z,
+    z: R.x * F.y - R.y * F.x,
   };
   return { F, R, U };
 }
@@ -447,9 +448,12 @@ export default {
     }
 
     // Add a box's six faces to the face list, shaded by which way each points, with distance fog.
+    // Corners behind the camera are clamped to the near plane so the face keeps drawing
+    // (the ground under your feet extends behind you — dropping it would leave a hole).
     function addBoxFaces(box, rgb, cam, basis, faces, alphaMax, bright) {
       const { x, y, z, w, h, d } = box;
       const x1 = x + w, y1 = y + h, z1 = z + d;
+      const focal = (canvas.height / 2) / Math.tan(CONFIG.fov / 2);
       const defs = [
         { pts: [[x, y1, z], [x1, y1, z], [x1, y1, z1], [x, y1, z1]], f: 1.0 },
         { pts: [[x, y, z], [x1, y, z], [x1, y, z1], [x, y, z1]], f: 0.32 },
@@ -460,13 +464,24 @@ export default {
       ];
       for (const def of defs) {
         const proj = [];
-        let ok = true, depth = 0;
+        let inFront = 0, depth = 0;
         for (const [px, py, pz] of def.pts) {
           const r = project({ x: px, y: py, z: pz }, cam, basis, {});
-          if (!r) { ok = false; break; }
-          proj.push(r); depth += r.dist;
+          if (r) {
+            inFront += 1;
+            proj.push(r);
+            depth += r.dist;
+            continue;
+          }
+          // Behind the camera: clamp to the near plane and project anyway.
+          const dx = px - cam.x, dy = py - cam.y, dz = pz - cam.z;
+          const xl = dx * basis.R.x + dy * basis.R.y + dz * basis.R.z;
+          const yl = dx * basis.U.x + dy * basis.U.y + dz * basis.U.z;
+          const zl = CONFIG.near;
+          proj.push({ x: canvas.width / 2 + (xl * focal) / zl, y: canvas.height / 2 - (yl * focal) / zl, zl, dist: Math.hypot(dx, dy, dz) });
+          depth += Math.hypot(dx, dy, dz);
         }
-        if (!ok) continue;
+        if (inFront === 0) continue; // completely behind the camera: skip
         depth /= 4;
         const fog = clamp(1 - (depth - 60) / (CONFIG.far - 60), 0.18, alphaMax);
         faces.push({ pts: proj, rgb: shade(rgb, def.f * bright), alpha: fog, dist: depth });
