@@ -40,8 +40,8 @@
     }
 
     const engine = createEngine({ store: localStore(), seed: Date.now() % 4294967296 });
-    // One gate question per level; 40 questions = a long, safe round before the summary screen.
-    engine.start({ profile: "Player", skillId: PRACTICE_SKILL_ID, roundLength: 40 });
+    // One gate question per zone; 60 questions = plenty of room to climb the whole hill.
+    engine.start({ profile: "Player", skillId: PRACTICE_SKILL_ID, roundLength: 60 });
     style.start({
       engine,
       world,

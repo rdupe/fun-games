@@ -23,13 +23,23 @@ const CONFIG = {
   platW: 7, platD: 7,    // the size of the platforms you jump between
   platH: 1.1,            // how thick each platform is
   gapBase: 2.6, gapStep: 0.9,   // desired gap between platforms (grows with each level, then the physics cap steps in)
-  sideBase: 1.6, sideStep: 0.7, // sideways wiggle in the course
+  gapMax: 4.6,            // biggest gap near the summit
+  sideBase: 1.4, sideMax: 3.2, // sideways wiggle grows up the hill
+  riseMax: 1.1,           // highest a step can rise as the hill climbs
+  hills: { hillLength: 34, towerEvery: 9, towerMin: 3.6, towerMax: 6, gatesEvery: 10 },
   upBase: 1.2, upStep: 0.5,     // highest a platform can rise in one jump
   downBase: 2.2, downStep: 0.6, // how far a platform can drop
   perLevel: 10,          // platforms you must clear before a question gate
   coyoteTime: 0.12,      // jump still works a moment after leaving an edge
   jumpBuffer: 0.15,      // pressing jump just before landing still jumps
   landPad: 0.25,         // a tiny bit of extra edge when landing/standing (forgiveness)
+  landTolerance: 1.2,    // how far below a top a late landing still snaps up
+  wallReach: 0.75,       // how close to a wall counts as touching it
+  wallSlide: 3.5,        // slow fall speed while sliding down a wall
+  wallJumpV: 8.0,        // upward speed of a wall jump
+  wallJumpPush: 3.6,     // horizontal kick away from the wall (enough to stay in reach)
+  summitBonus: 60,       // bonus tokens for reaching the top
+  winsKey: "summits",    // saved count of hilltop wins
   fov: 74 * Math.PI / 180,
   near: 0.15, far: 500,
   maxPitch: 1.5,         // how far you can look up or down
@@ -50,6 +60,7 @@ const CONFIG = {
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
 
 // A tiny random number generator for laying out the course (not for teaching).
 function mulberry32(seed) {
@@ -92,6 +103,10 @@ const CHARACTERS = [
   { id: "storm",  name: "Storm",  price: 140, suit: "#1d2233", accent: "#ffe066", band: "#ffd60a", emblem: "#ffd60a" },
   { id: "moss",   name: "Moss",   price: 190, suit: "#1c3018", accent: "#a5d6a7", band: "#6fbf43", emblem: "#a5d6a7" },
   { id: "moon",   name: "Moon",   price: 260, suit: "#3a3a44", accent: "#f1f3f5", band: "#e9ecef", emblem: "#ffffff" },
+  { id: "kitsune", name: "Kitsune", price: 340, suit: "#3b2a1a", accent: "#f4a261", band: "#ef476f", emblem: "#ffd166", mark: "fox" },
+  { id: "tengu",  name: "Tengu",  price: 440, suit: "#1f1a2e", accent: "#9d4edd", band: "#f77f00", emblem: "#e9c46a", mark: "wing" },
+  { id: "oni",    name: "Oni",    price: 540, suit: "#33121f", accent: "#d90429", band: "#ffd60a", emblem: "#c1121f", mark: "horns" },
+  { id: "ronin",  name: "Ronin",  price: 640, suit: "#1c1c22", accent: "#adb5bd", band: "#f77f00", emblem: "#fefae0", mark: "mon" },
 ];
 
 const WEAPONS = [
@@ -167,13 +182,21 @@ export default {
         .pm-ninja-badge::after { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 7px;
                                  background: var(--nb-band, #fff); border-radius: 3px; }
         .pm-shop p { margin: 4px 0; }
+        .pm-alt { display: flex; align-items: center; gap: 8px; }
+        .pm-alt-bar { flex: 1; height: 10px; min-width: 90px; background: rgb(255 255 255 / .25);
+                      border-radius: 6px; overflow: hidden; }
+        #pm-alt-fill { display: block; height: 100%; width: 0; background: var(--fg-accent);
+                       border-radius: 6px; transition: width .3s; }
       </style>
       <div class="pm">
         <canvas id="pmc"></canvas>
         <div class="pm-hud">
           <div class="l">
-            <div class="pm-pill">Level <b id="pm-level">1</b> · Platform <b id="pm-count">0</b>/<span id="pm-per">10</span></div>
-            <div class="pm-pill">Best level: <b id="pm-best">1</b></div>
+            <div class="pm-pill">Zone <b id="pm-zone">1</b> · Platform <b id="pm-count">0</b>/<span id="pm-per">10</span></div>
+            <div class="pm-pill">Best zone: <b id="pm-best">1</b> · Summits: <b id="pm-wins">0</b></div>
+            <div class="pm-pill pm-alt" id="pm-alt" role="progressbar" aria-label="Altitude 0 percent to the summit">
+              ⛰️ <span class="pm-alt-bar"><span id="pm-alt-fill"></span></span>
+            </div>
           </div>
           <div class="r">
             <button class="pm-btn" id="pm-shop-btn" aria-label="Ninja shop">🛒</button>
@@ -189,9 +212,9 @@ export default {
 
         <div class="pm-overlay" id="pm-title">
           <h1 class="pm-title">Parcore Master</h1>
-          <p class="pm-sub">Jump from platform to platform. Clear 10 platforms, then answer a question to unlock
-            the next level. Answer right to win 🪙 tokens and spend them in the shop — new ninjas and weapons for
-            your back! Best with a keyboard and mouse — on a tablet, use the on-screen controls.</p>
+          <p class="pm-sub">Climb the hill! Jump from platform to platform, wall-jump up the towers, and reach the
+            summit at the top to win. Answer questions to earn 🪙 tokens for the shop — new ninjas and weapons
+            for your back! Best with a keyboard and mouse — on a tablet, use the on-screen controls.</p>
           <p class="pm-sub">Arrows: move · Mouse: look · Space: jump · P: pause</p>
           <button class="pm-btn" id="pm-start" style="font-size:24px">▶ Start</button>
           <button class="pm-btn" id="pm-title-shop">🛒 Ninja shop</button>
@@ -210,7 +233,7 @@ export default {
         </div>
 
         <div class="pm-overlay" id="pm-end" hidden>
-          <p class="pm-title">Well played!</p>
+          <p class="pm-title" id="pm-end-title">Well played!</p>
           <div id="pm-end-report" class="pm-sub"></div>
           <button class="pm-btn" id="pm-again" style="font-size:22px">Play again</button>
         </div>
@@ -275,8 +298,13 @@ export default {
       shake: 0,
       squash: 0,              // landing squash-and-stretch (0..1)
       moveF: 0, moveR: 0,     // movement input from keyboard or joystick
+      kickX: 0, kickZ: 0,     // horizontal kick from a wall jump (decays)
       jumpBuffer: 0,          // how long a jump press stays "remembered"
       coyote: 0,              // how long jumping still works after leaving an edge
+      wallSlide: 0,           // 1 while sliding down a wall (for the ninja pose)
+      wins: 0,                // times the player reached the summit
+      summitIndex: 0,
+      summitTop: 0,
       bob: 0,
       raf: 0,
       last: performance.now(),
@@ -336,6 +364,7 @@ export default {
         if (typeof data.muted === "boolean") muted = data.muted;
         if (Number.isInteger(data.bestLevel) && data.bestLevel >= 1) state.bestLevel = data.bestLevel;
         if (Number.isInteger(data.tokens) && data.tokens >= 0) state.tokens = data.tokens;
+        if (Number.isInteger(data.wins) && data.wins >= 0) state.wins = data.wins;
         const charIds = new Set(CHARACTERS.map((c) => c.id));
         const weapIds = new Set(WEAPONS.map((w) => w.id));
         const chars = validList(data.ownedCharacters, charIds);
@@ -349,7 +378,7 @@ export default {
     function saveGame() {
       try {
         localStorage.setItem(SAVE_KEY, JSON.stringify({
-          muted, bestLevel: state.bestLevel, tokens: state.tokens,
+          muted, bestLevel: state.bestLevel, tokens: state.tokens, wins: state.wins,
           character: state.character, weapon: state.weapon,
           ownedCharacters: state.ownedCharacters, ownedWeapons: state.ownedWeapons,
         }));
@@ -367,41 +396,63 @@ export default {
     }
     window.addEventListener("resize", resize);
 
-    // ----- 5. UPDATE: the course, falling, landing -----
-    function buildLevel(level) {
-      const side = CONFIG.sideBase + (level - 1) * CONFIG.sideStep;
-      const up = Math.min(CONFIG.upBase + (level - 1) * CONFIG.upStep, 1.5);
-      const down = CONFIG.downBase + (level - 1) * CONFIG.downStep;
-      const plats = [{ i: 0, cx: 0, top: 0, cz: 0, w: CONFIG.startW, d: CONFIG.startD }];
+    // ----- 5. UPDATE: the hill, falling, landing -----
+    // One great hill: platforms climb, gaps grow, towers need wall-jumps, and a
+    // summit platform at the top is the goal. Question gates appear every so often.
+    function buildHill() {
+      const { hillLength, towerEvery, towerMin, towerMax, gatesEvery } = CONFIG.hills;
+      const plats = [{ i: 0, cx: 0, top: 0, cz: 0, w: CONFIG.startW, d: CONFIG.startD, h: CONFIG.platH }];
       let px = 0, pz = 0, pTop = 0;
       const v = CONFIG.jumpSpeed, g = CONFIG.gravity, speed = CONFIG.moveSpeed;
-      for (let i = 1; i <= CONFIG.perLevel; i++) {
-        // Choose how much the platform rises or drops, then cap the gap so the jump is always
-        // possible: a drop gives more air time (and so a longer jump), a rise gives less.
-        const dTop = rng() < 0.55 ? -rng() * down : rng() * up;
-        pTop = clamp(pTop + dTop, -3, 2.6);
-        const airTime = (v + Math.sqrt(v * v - 2 * g * dTop)) / g;
-        const reach = speed * airTime * 0.88; // a little margin for a fair landing
-        const sideOff = (rng() - 0.5) * 2 * side;
-        const wantGap = (CONFIG.gapBase + (level - 1) * CONFIG.gapStep) * (0.85 + rng() * 0.3);
-        const gapHere = Math.min(Math.max(1.6, reach - Math.abs(sideOff)), wantGap);
+      for (let i = 1; i <= hillLength; i++) {
+        const t = i / hillLength; // 0..1 up the hill
+        const prevTop = pTop;
+        // Mostly climb, with an occasional small drop for variety.
+        const rise = rng() < 0.72 ? rng() * CONFIG.riseMax * (0.6 + t * 0.8) : -rng() * 0.9;
+        pTop = Math.max(0, pTop + rise);
+        // Tall towers need wall-jumps: close in front, straight ahead, very tall.
+        const isTower = (i % towerEvery === 0) && i < hillLength;
+        const h = isTower ? lerp(towerMin, towerMax, rng()) : CONFIG.platH;
+        if (isTower) pTop = pTop + h - 1.4; // the tower's top rises h-1.4 above the ground
+        const riseNeeded = pTop - prevTop; // what this jump must climb
+        const sideOff = isTower ? 0 : (rng() - 0.5) * 2 * CONFIG.sideBase * (1 + t);
+        const wantGap = isTower
+          ? 1.7 + rng() * 0.9
+          : CONFIG.gapBase * (1 + t) * (0.8 + rng() * 0.4);
+        const air = (v + Math.sqrt(Math.max(0.01, v * v - 2 * g * riseNeeded))) / g;
+        const reach = speed * air * 0.9 - Math.abs(sideOff);
+        const gapHere = Math.min(Math.max(1.6, reach), wantGap);
         pz += CONFIG.platD + gapHere;
         px += sideOff;
-        plats.push({ i, cx: px, top: pTop, cz: pz, w: CONFIG.platW, d: CONFIG.platD });
+        plats.push({ i, cx: px, top: pTop, cz: pz, w: CONFIG.platW, d: CONFIG.platD, h });
       }
+      // The summit: the whole point of the climb.
+      const summitTop = Math.max(...plats.map((p) => p.top)) + 3.2 + rng() * 1.4;
+      pz += CONFIG.platD + 3.4;
+      const summit = { i: hillLength + 1, cx: 0, top: summitTop, cz: pz, w: CONFIG.startW * 0.8, d: CONFIG.startD * 0.8, h: 2.2, summit: true };
+      plats.push(summit);
       state.platforms = plats;
       state.nextTarget = 1;
       state.cleared = 0;
       state.onPlatform = 0;
       state.lastSafe = 0;
       state.x = 0; state.y = 0; state.z = 0; state.vy = 0; state.grounded = true;
-      $("pm-per").textContent = CONFIG.perLevel;
-      $("pm-level").textContent = level;
-      $("pm-best").textContent = Math.max(state.bestLevel, level);
+      state.summitIndex = summit.i;
+      state.summitTop = summitTop;
+      $("pm-zone").textContent = "1";
+      $("pm-per").textContent = gatesEvery;
+      $("pm-best").textContent = Math.max(state.bestLevel, state.gameLevel);
       updateHud();
     }
     function updateHud() {
-      $("pm-count").textContent = Math.min(state.cleared, CONFIG.perLevel);
+      const s = state;
+      const g = CONFIG.hills.gatesEvery;
+      $("pm-count").textContent = Math.min(s.cleared, g);
+      $("pm-zone").textContent = Math.min(Math.floor(s.cleared / g) + 1, CONFIG.hills.hillLength / g + 1);
+      const currentTop = s.platforms[s.onPlatform >= 0 ? s.onPlatform : s.lastSafe]?.top ?? 0;
+      const pct = s.summitTop > 0 ? clamp(Math.round((currentTop / s.summitTop) * 100), 0, 100) : 0;
+      $("pm-alt-fill").style.width = `${pct}%`;
+      $("pm-alt").setAttribute("aria-label", `Altitude ${pct} percent to the summit`);
     }
 
     function respawn() {
@@ -447,34 +498,76 @@ export default {
       let dz = fhz * s.moveF + rz * s.moveR;
       const len = Math.hypot(dx, dz);
       if (len > 1) { dx /= len; dz /= len; }
-      s.x += dx * CONFIG.moveSpeed * dt;
-      s.z += dz * CONFIG.moveSpeed * dt;
+      s.x += (dx * CONFIG.moveSpeed + s.kickX) * dt;
+      s.z += (dz * CONFIG.moveSpeed + s.kickZ) * dt;
+      // The wall-jump kick fades away.
+      s.kickX *= Math.max(0, 1 - dt * 3.2);
+      s.kickZ *= Math.max(0, 1 - dt * 3.2);
 
       if (s.grounded && (s.moveF !== 0 || s.moveR !== 0)) s.bob += dt * 11;
       else s.bob += dt * 2;
 
-      // ---- Jump: buffer + coyote time, so the game feels fair ----
+      // ---- Wall contact: touching the side of a platform while below its top ----
+      let wall = null, wallDx = 0, wallDz = 0;
+      if (!s.grounded) {
+        for (const p of s.platforms) {
+          const nx = clamp(s.x, p.cx - p.w / 2, p.cx + p.w / 2);
+          const nz = clamp(s.z, p.cz - p.d / 2, p.cz + p.d / 2);
+          const dwx = s.x - nx, dwz = s.z - nz;
+          const d = Math.hypot(dwx, dwz);
+          if (d < CONFIG.wallReach && s.y < p.top - 0.35) {
+            const dl = d || 1;
+            wall = p; wallDx = dwx / dl; wallDz = dwz / dl;
+            break;
+          }
+        }
+      }
+
+      // ---- Jump: normal, coyote, or a wall jump off the wall ----
       if (s.jumpBuffer > 0) s.jumpBuffer = Math.max(0, s.jumpBuffer - dt);
       if (s.coyote > 0) s.coyote = Math.max(0, s.coyote - dt);
-      if ((s.grounded || s.coyote > 0) && s.jumpBuffer > 0) {
-        s.vy = CONFIG.jumpSpeed;
-        s.grounded = false;
-        s.coyote = 0;
+      if (s.jumpBuffer > 0 && (s.grounded || s.coyote > 0 || wall)) {
         s.jumpBuffer = 0;
-        playJump();
-        const p = s.platforms[s.onPlatform] ?? s.platforms[0];
-        puff(p.cx, p.top + 0.1, p.cz, "rgba(255,255,255,0.5)", 6);
+        if (wall) {
+          // Wall jump: kick off and up, away from the wall.
+          s.vy = CONFIG.wallJumpV;
+          s.coyote = 0;
+          s.kickX += wallDx * CONFIG.wallJumpPush;
+          s.kickZ += wallDz * CONFIG.wallJumpPush;
+          s.wallSlide = 0;
+          playJump();
+          puff(s.x, s.y + 0.5, s.z, "rgba(255,255,255,0.4)", 6);
+        } else {
+          s.vy = CONFIG.jumpSpeed;
+          s.coyote = 0;
+          playJump();
+          const p = s.platforms[s.onPlatform >= 0 ? s.onPlatform : 0] ?? s.platforms[0];
+          puff(p.cx, p.top + 0.1, p.cz, "rgba(255,255,255,0.5)", 6);
+        }
+      }
+
+      // ---- Slide slowly down a wall instead of dropping like a stone ----
+      if (wall && s.vy < 0) {
+        s.vy = Math.max(s.vy, -CONFIG.wallSlide);
+        s.wallSlide = 1;
+      } else {
+        s.wallSlide = Math.max(0, s.wallSlide - dt * 10);
       }
 
       // ---- Gravity ----
+      const prevY = s.y;
       s.vy -= CONFIG.gravity * dt;
       s.y += s.vy * dt;
 
-      // ---- Land: the golden rule is you can never be below a platform you're over ----
+      // ---- Land: catch crossings and late arrivals, but never suck you up a tall wall ----
       if (!s.grounded) {
         let landedOn = -1;
         for (const p of s.platforms) {
-          if (onPlatformBounds(p, s.x, s.z) && s.y <= p.top) { landedOn = p.i; break; }
+          if (onPlatformBounds(p, s.x, s.z)) {
+            const crossing = prevY >= p.top - 0.2 && s.y <= p.top;
+            const nearTop = s.y <= p.top && s.y >= p.top - CONFIG.landTolerance;
+            if (crossing || nearTop) { landedOn = p.i; break; }
+          }
         }
         if (landedOn >= 0) {
           const p = s.platforms[landedOn];
@@ -484,6 +577,26 @@ export default {
           puff(p.cx, p.top + 0.1, p.cz, "rgba(255,255,255,0.5)", 8);
           onLand(landedOn);
         } else {
+          // Solid-body push-out: if we are inside a platform's body (deep below its top),
+          // push us out to the nearest face instead of clipping through the block.
+          for (const p of s.platforms) {
+            const insideTrue = s.x > p.cx - p.w / 2 && s.x < p.cx + p.w / 2 &&
+                               s.z > p.cz - p.d / 2 && s.z < p.cz + p.d / 2;
+            const bodyBottom = p.top - (p.h ?? CONFIG.platH);
+            if (insideTrue && s.y < p.top - CONFIG.landTolerance && s.y > bodyBottom) {
+              const left = s.x - (p.cx - p.w / 2);
+              const right = (p.cx + p.w / 2) - s.x;
+              const near = s.z - (p.cz - p.d / 2);
+              const far = (p.cz + p.d / 2) - s.z;
+              const min = Math.min(left, right, near, far);
+              if (min === left) s.x = p.cx - p.w / 2 - 0.05;
+              else if (min === right) s.x = p.cx + p.w / 2 + 0.05;
+              else if (min === near) s.z = p.cz - p.d / 2 - 0.05;
+              else s.z = p.cz + p.d / 2 + 0.05;
+              if (s.vy < 0) s.vy = Math.max(s.vy, -CONFIG.wallSlide); // stay on the wall
+              break;
+            }
+          }
           const safe = s.platforms[s.lastSafe] ?? s.platforms[0];
           if (s.y < safe.top - CONFIG.fallRespawn) respawn();
         }
@@ -511,8 +624,44 @@ export default {
         s.nextTarget = i + 1;
         s.lastSafe = i;
         updateHud();
-        if (s.cleared >= CONFIG.perLevel) openGate();
+        if (i === s.summitIndex) { win(); return; }
+        const g = CONFIG.hills.gatesEvery;
+        if (s.cleared % g === 0 && s.cleared < CONFIG.hills.hillLength) openGate();
       }
+    }
+
+    function win() {
+      const s = state;
+      s.wins += 1;
+      s.cleared = CONFIG.hills.hillLength;
+      s.nextTarget = s.summitIndex + 1;
+      updateHud();
+      s.mode = "end";
+      widget?.destroy(); widget = null;
+      $("pm-gate").hidden = true;
+      $("pm-paused").hidden = true;
+      s.tokens += CONFIG.summitBonus;
+      if (s.gameLevel > s.bestLevel) s.bestLevel = s.gameLevel;
+      $("pm-wins").textContent = s.wins;
+      updateTokenHud(); saveGame();
+      toast(`+${CONFIG.summitBonus} 🪙 summit bonus!`);
+      playMastered();
+      const report = $("pm-end-report");
+      report.replaceChildren();
+      for (const text of [
+        "🏔️ You climbed the whole hill!",
+        `Summits reached: ${s.wins}`,
+        `Height climbed: ${Math.floor(s.summitTop)} units`,
+        `Tokens: 🪙 ${s.tokens}`,
+      ]) {
+        const p = document.createElement("p");
+        p.textContent = text;
+        report.append(p);
+      }
+      $("pm-end-title").textContent = "Summit reached! 🏔️";
+      $("pm-end").hidden = false;
+      $("pm-again").focus();
+      say("mastered");
     }
 
     // ----- 6. RENDER: draw the 3D world with a painter's algorithm -----
@@ -668,7 +817,8 @@ export default {
       }
       for (const p of s.platforms) {
         const isGoal = p.i === s.nextTarget;
-        addBoxFaces({ x: p.cx - p.w / 2, y: p.top - CONFIG.platH, z: p.cz - p.d / 2, w: p.w, h: CONFIG.platH, d: p.d },
+        const h = p.h ?? CONFIG.platH;
+        addBoxFaces({ x: p.cx - p.w / 2, y: p.top - h, z: p.cz - p.d / 2, w: p.w, h, d: p.d },
           isGoal ? goalRGB : platRGB, cam, basis, faces, 1, isGoal ? 1.0 : 0.9);
       }
 
@@ -697,6 +847,27 @@ export default {
         }
       }
 
+      // The summit flag, waving at the very top of the hill.
+      const summitPlat = s.platforms[s.summitIndex];
+      if (summitPlat) {
+        const fp = project({ x: summitPlat.cx, y: summitPlat.top + 3.4, z: summitPlat.cz }, cam, basis, {});
+        if (fp) {
+          const su = (focal * 1) / fp.zl * dpr;
+          const poleH = 3.2 * su;
+          ctx.strokeStyle = "#e9e2d2";
+          ctx.lineWidth = Math.max(2, 0.12 * su);
+          ctx.beginPath(); ctx.moveTo(fp.x, fp.y - poleH); ctx.lineTo(fp.x, fp.y + 0.2 * su); ctx.stroke();
+          const fw = Math.sin(time * 4) * 0.16;
+          ctx.fillStyle = "#ff6b35";
+          ctx.beginPath();
+          ctx.moveTo(fp.x, fp.y - poleH);
+          ctx.quadraticCurveTo(fp.x + 1.2 * su, fp.y - poleH + 0.3 * su + fw * su, fp.x + 1.7 * su, fp.y - poleH + 0.8 * su - fw * su);
+          ctx.quadraticCurveTo(fp.x + 0.9 * su, fp.y - poleH + 0.9 * su, fp.x, fp.y - poleH + 1.15 * su);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
       // Particles as small glowing puffs.
       for (const pt of s.particles) {
         const pr = project({ x: pt.x, y: pt.y, z: pt.z }, cam, basis, {});
@@ -717,6 +888,58 @@ export default {
       updateParticles(dt);
       if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 1.6);
       if (state.squash > 0) state.squash = Math.max(0, state.squash - dt * 4);
+    }
+
+    // A clan mark worn on the back: each ninja has their own (fox, wing, horns or crest).
+    function drawMark(x, y, u, char) {
+      ctx.save();
+      ctx.translate(x * u, -y * u);
+      ctx.fillStyle = char.emblem;
+      const mark = char.mark;
+      if (mark === "fox") {
+        ctx.beginPath();
+        ctx.moveTo(-0.14, -0.14);
+        ctx.lineTo(-0.08, -0.2);
+        ctx.lineTo(-0.02, -0.11);
+        ctx.lineTo(0.05, -0.2);
+        ctx.lineTo(0.14, -0.1);
+        ctx.lineTo(0.1, 0.07);
+        ctx.quadraticCurveTo(0, 0.14, -0.1, 0.06);
+        ctx.closePath();
+        ctx.fill();
+      } else if (mark === "wing") {
+        ctx.beginPath();
+        ctx.moveTo(0.02, 0);
+        ctx.quadraticCurveTo(0.16, -0.04, 0.02, -0.22);
+        ctx.quadraticCurveTo(0.22, -0.14, 0.2, 0.04);
+        ctx.quadraticCurveTo(0.12, 0.12, 0, 0.08);
+        ctx.closePath();
+        ctx.fill();
+      } else if (mark === "horns") {
+        ctx.beginPath();
+        ctx.moveTo(-0.06, 0.02);
+        ctx.quadraticCurveTo(-0.13, -0.12, -0.04, -0.22);
+        ctx.lineTo(-0.01, 0.02);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(0.06, 0.02);
+        ctx.quadraticCurveTo(0.13, -0.12, 0.04, -0.22);
+        ctx.lineTo(0.01, 0.02);
+        ctx.closePath();
+        ctx.fill();
+      } else if (mark === "mon") {
+        ctx.beginPath();
+        ctx.arc(0, 0, 0.11, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = "#101018";
+        ctx.fillRect(-0.035, -0.035, 0.07, 0.07);
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, 0, 0.09, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     // ----- The player's ninja, drawn as a billboard that always faces the camera -----
@@ -785,17 +1008,39 @@ export default {
       // Torso with a belt.
       limb([[0, hipY], [0, 1.3]], 0.5, char.suit);
       limb([[0, 0.85], [0, 0.93]], 0.52, char.accent);
-      // Arms (with elbows), swinging the opposite way.
-      const armA = air ? 0.55 : swing * 0.5;
-      const armB = air ? 0.55 : -swing * 0.5;
-      limb([[0.24, 1.22], [0.34 + armA * 0.2, 1.0], [0.3 + armA * 0.4, 0.78]], 0.13, char.suit);
-      limb([[-0.24, 1.22], [-0.34 - armB * 0.2, 1.0], [-0.3 - armB * 0.4, 0.78]], 0.13, char.suit);
-      dot(0.3 + armA * 0.4, 0.76, 0.07, char.accent);
-      dot(-0.3 - armB * 0.4, 0.76, 0.07, char.accent);
-      // Clan emblem on the back, then the head.
-      dot(0, 1.02, 0.09, char.emblem);
+      // Arms (with elbows), swinging the opposite way; on a wall slide they stretch out.
+      const wallRide = s.wallSlide > 0.5;
+      const armA = wallRide ? -0.1 : (air ? 0.55 : swing * 0.5);
+      const armB = wallRide ? -0.1 : (air ? 0.55 : -swing * 0.5);
+      if (wallRide) {
+        limb([[0.24, 1.22], [0.44, 1.16], [0.54, 1.0]], 0.13, char.suit);
+        limb([[-0.24, 1.22], [-0.44, 1.16], [-0.54, 1.0]], 0.13, char.suit);
+        dot(0.54, 0.98, 0.07, char.accent);
+        dot(-0.54, 0.98, 0.07, char.accent);
+      } else {
+        limb([[0.24, 1.22], [0.34 + armA * 0.2, 1.0], [0.3 + armA * 0.4, 0.78]], 0.13, char.suit);
+        limb([[-0.24, 1.22], [-0.34 - armB * 0.2, 1.0], [-0.3 - armB * 0.4, 0.78]], 0.13, char.suit);
+        dot(0.3 + armA * 0.4, 0.76, 0.07, char.accent);
+        dot(-0.3 - armB * 0.4, 0.76, 0.07, char.accent);
+      }
+      // Clan mark on the back.
+      drawMark(0, 1.02, u, char);
+      // The head, with a pointed hood on top, then the headband and its tails.
+      ctx.fillStyle = char.suit;
+      ctx.beginPath();
+      ctx.moveTo(0, -1.88 * u);
+      ctx.quadraticCurveTo(-0.2 * u, -1.62 * u, -0.24 * u, -1.44 * u);
+      ctx.quadraticCurveTo(0, -1.5 * u, 0.24 * u, -1.44 * u);
+      ctx.quadraticCurveTo(0.2 * u, -1.62 * u, 0, -1.88 * u);
+      ctx.closePath();
+      ctx.fill();
       dot(0, 1.6, 0.23, char.suit);
-      // The headband (a red band) and its two flowing tails.
+      // Scarf at the neck, with one tail flying out.
+      ctx.strokeStyle = char.accent;
+      ctx.lineWidth = Math.max(1.5, 0.13 * u);
+      ctx.beginPath(); ctx.moveTo(-0.2 * u, -1.42 * u); ctx.lineTo(0.2 * u, -1.42 * u); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-0.16 * u, -1.44 * u); ctx.quadraticCurveTo(-0.34 * u, -1.3 * u, -0.26 * u, -1.12 * u); ctx.stroke();
+      // The headband (a band across the back of the head) and its long flowing tails.
       limb([[-0.2, 1.58], [0.2, 1.58]], 0.1, char.band);
       const wave = Math.sin(time * 6) * 0.06;
       ctx.strokeStyle = char.band;
@@ -974,11 +1219,10 @@ export default {
 
     function openGate() {
       const s = state;
-      s.cleared = CONFIG.perLevel;
-      s.nextTarget = CONFIG.perLevel + 1; // hide the goal marker during the question
+      s.nextTarget = CONFIG.hills.hillLength + 1; // hide the goal marker during the question
       updateHud();
       s.mode = "gate";
-      $("pm-gate-title").textContent = `Level ${s.gameLevel} complete!`;
+      $("pm-gate-title").textContent = `Zone ${s.gameLevel} complete!`;
       $("pm-gate").hidden = false;
       playLevelUp();
       say("levelUp");
@@ -999,7 +1243,7 @@ export default {
       }
       widget = maker.mount(slot, q, { onAnswer: gateAnswer });
       gateWaiting = true;
-      $("pm-gate-title").textContent = `Level ${state.gameLevel}: answer to continue`;
+      $("pm-gate-title").textContent = `Zone ${state.gameLevel}: answer to continue`;
     }
 
     function gateAnswer(response) {
@@ -1036,9 +1280,9 @@ export default {
       widget?.destroy(); widget = null;
       $("pm-gate").hidden = true;
       const s = state;
-      s.gameLevel += 1;
+      s.gameLevel += 1; // climbed another zone
       if (s.gameLevel > s.bestLevel) { s.bestLevel = s.gameLevel; $("pm-best").textContent = s.bestLevel; saveGame(); }
-      buildLevel(s.gameLevel);
+      updateHud();
       s.mode = "playing";
       playLevelUp();
       say("levelUp");
@@ -1048,7 +1292,7 @@ export default {
     function startGame() {
       ensureAudio();
       resize();
-      buildLevel(state.gameLevel);
+      buildHill();
       state.mode = "playing";
       $("pm-title").hidden = true;
       state.jumpBuffer = 0.3; // one small hop to celebrate
@@ -1237,12 +1481,13 @@ export default {
     loadGame();
     $("pm-mute").textContent = muted ? "🔇" : "🔊";
     $("pm-best").textContent = state.bestLevel;
+    $("pm-wins").textContent = state.wins;
     updateTokenHud();
     buildShop();
     resize();
 
     // A small debug handle for automated tests (no private data in here).
-    globalThis.__parcore = state;
+    globalThis.__parcore = { state, CONFIG, CHARACTERS, WEAPONS };
 
     frame(state.last);
 
