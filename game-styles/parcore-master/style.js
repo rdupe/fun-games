@@ -47,6 +47,7 @@ const CONFIG = {
   lookTouch: 0.0055,     // touch look
   camDist: 3.1,          // third-person camera: how far behind the ninja
   camUp: 1.9,            // and how high above their feet
+  cameraLean: 0.4,       // how much the view turns to follow diagonal strafes
   lookDown: 0.24,        // default tilt so you see the ninja and the path ahead
   maxPitchUp: 0.6,       // how far the mouse can look up
   maxPitchDown: 0.55,    // how far the mouse can look down
@@ -121,6 +122,21 @@ const WEAPONS = [
 const WEAPON_BY_ID = Object.fromEntries(WEAPONS.map((w) => [w.id, w]));
 const CHARACTER_BY_ID = Object.fromEntries(CHARACTERS.map((c) => [c.id, c]));
 
+// ----- AREAS: the hill climbs through themed zones, not just plain platforms -----
+// Each has a platform colour, a prop to draw, and how likely spikes appear.
+const ZONES = [
+  { t: 0.00, name: "Forest", plat: [104, 160, 98],  dark: [70, 116, 66],  prop: "tree",    hazard: 0.12 },
+  { t: 0.28, name: "Cliff",  plat: [158, 126, 100], dark: [114, 90, 72],  prop: "crystal", hazard: 0.26 },
+  { t: 0.55, name: "Ember",  plat: [200, 94, 54],   dark: [128, 52, 30],  prop: "ember",   hazard: 0.36 },
+  { t: 0.80, name: "Peak",   plat: [150, 198, 214], dark: [92, 132, 160], prop: "snow",    hazard: 0.2 },
+];
+// The one that applies at progress t (0..1 up the hill).
+function zoneAt(t) {
+  let z = ZONES[0];
+  for (const zone of ZONES) if (t >= zone.t) z = zone;
+  return z;
+}
+
 // ----- The game style -----
 export default {
   schemaVersion: 1,
@@ -182,6 +198,8 @@ export default {
         .pm-ninja-badge::after { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 7px;
                                  background: var(--nb-band, #fff); border-radius: 3px; }
         .pm-shop p { margin: 4px 0; }
+        #pm-flash { position: absolute; inset: 0; background: #ff3b30; pointer-events: none;
+                    opacity: 0; transition: opacity .4s; z-index: 5; }
         .pm-alt { display: flex; align-items: center; gap: 8px; }
         .pm-alt-bar { flex: 1; height: 10px; min-width: 90px; background: rgb(255 255 255 / .25);
                       border-radius: 6px; overflow: hidden; }
@@ -211,14 +229,14 @@ export default {
         <div class="pm-bubble" hidden><span class="pm-name"></span><span class="pm-text"></span></div>
 
         <div class="pm-overlay" id="pm-title">
-          <h1 class="pm-title">Parcore Master</h1>
-          <p class="pm-sub">Climb the hill! Jump from platform to platform, wall-jump up the towers, and reach the
-            summit at the top to win. Answer questions to earn 🪙 tokens for the shop — new ninjas and weapons
-            for your back! Best with a keyboard and mouse — on a tablet, use the on-screen controls.</p>
-          <p class="pm-sub">Arrows: move · Mouse: look · Space: jump · P: pause</p>
-          <button class="pm-btn" id="pm-start" style="font-size:24px">▶ Start</button>
-          <button class="pm-btn" id="pm-title-shop">🛒 Ninja shop</button>
+          <h1 class="pm-title" style="font-size:30px">⛰️ Parcore Mountain</h1>
+          <p class="pm-sub">No lobby, no waiting — tap Begin and you're running up the hill. Reach the summit flag,
+            dodge the red spikes, and wall-jump up the towers.</p>
+          <p class="pm-sub" style="font-size:18px">Arrows: move · Mouse: look · Space: jump · Jump into a wall to wall-jump</p>
+          <button class="pm-btn" id="pm-start" style="font-size:26px">▶ Begin</button>
         </div>
+
+        <div id="pm-flash" aria-hidden="true"></div>
 
         <div class="pm-overlay" id="pm-paused" hidden>
           <p class="pm-title">Paused</p>
@@ -302,6 +320,7 @@ export default {
       jumpBuffer: 0,          // how long a jump press stays "remembered"
       coyote: 0,              // how long jumping still works after leaving an edge
       wallSlide: 0,           // 1 while sliding down a wall (for the ninja pose)
+      lastHurt: 0,            // timestamp of the last time spikes hurt (brief protection)
       wins: 0,                // times the player reached the summit
       summitIndex: 0,
       summitTop: 0,
@@ -397,6 +416,21 @@ export default {
     window.addEventListener("resize", resize);
 
     // ----- 5. UPDATE: the hill, falling, landing -----
+    // A row of spiky hazard points across a platform's middle.
+    function buildSpikeRow() {
+      const n = 4 + Math.floor(rng() * 2);
+      const xs = [];
+      const start = -((n - 1) / 2) * 1.25;
+      for (let k = 0; k < n; k++) xs.push(start + k * 1.25);
+      return { xs, z: (rng() - 0.5) * 1.4 };
+    }
+    // Is the player standing on a spike that hurts them?
+    function hitSpike(p, x, z) {
+      if (!p || !p.spikes) return false;
+      if (Math.abs(z - p.cz - p.spikes.z) > 0.45) return false;
+      for (const sx of p.spikes.xs) if (Math.abs(x - (p.cx + sx)) < 0.45) return true;
+      return false;
+    }
     // One great hill: platforms climb, gaps grow, towers need wall-jumps, and a
     // summit platform at the top is the goal. Question gates appear every so often.
     function buildHill() {
@@ -424,7 +458,10 @@ export default {
         const gapHere = Math.min(Math.max(1.6, reach), wantGap);
         pz += CONFIG.platD + gapHere;
         px += sideOff;
-        plats.push({ i, cx: px, top: pTop, cz: pz, w: CONFIG.platW, d: CONFIG.platD, h });
+        const zone = zoneAt(t);
+        const spikes = (rng() < zone.hazard * (isTower ? 0.5 : 1)) ? buildSpikeRow() : null;
+        plats.push({ i, cx: px, top: pTop, cz: pz, w: CONFIG.platW, d: CONFIG.platD, h,
+                     col: zone.plat, zoneName: zone.name, prop: rng() < 0.5 ? zone.prop : null, spikes });
       }
       // The summit: the whole point of the climb.
       const summitTop = Math.max(...plats.map((p) => p.top)) + 3.2 + rng() * 1.4;
@@ -606,6 +643,7 @@ export default {
         if (p) {
           s.y = p.top;
           s.vy = 0;
+          if (hitSpike(p, s.x, s.z)) hurt();
           if (!onPlatformBounds(p, s.x, s.z)) {
             s.grounded = false;
             s.coyote = CONFIG.coyoteTime; // a last chance to jump from the edge
@@ -613,6 +651,22 @@ export default {
           }
         }
       }
+    }
+
+    let flashTimer = 0;
+    // Spikes knocked you back: a red flash, then pop back to your last safe platform.
+    function hurt() {
+      const s = state;
+      const now = Date.now();
+      if (now - s.lastHurt < 500) return; // a moment of protection after being hurt
+      s.lastHurt = now;
+      const flash = $("pm-flash");
+      flash.style.opacity = "0.65";
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => { flash.style.opacity = "0"; }, 200);
+      playWrong();
+      bump(0.3);
+      respawn();
     }
 
     function onLand(i) {
@@ -758,6 +812,70 @@ export default {
       }
     }
 
+    // Spiky hazards, drawn as little red blades poking up from a platform.
+    function drawSpikes(cam, basis, focal, dpr) {
+      for (const p of state.platforms) {
+        if (!p.spikes) continue;
+        for (const sx of p.spikes.xs) {
+          const sp = project({ x: p.cx + sx, y: p.top + 0.05, z: p.cz + p.spikes.z }, cam, basis, {});
+          if (!sp) continue;
+          const su = (focal * 0.5) / sp.zl * dpr;
+          ctx.fillStyle = "#c1121f";
+          ctx.beginPath();
+          ctx.moveTo(sp.x, sp.y - su);
+          ctx.lineTo(sp.x - su * 0.42, sp.y + su * 0.45);
+          ctx.lineTo(sp.x + su * 0.42, sp.y + su * 0.45);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y - su * 0.55, su * 0.12, 0, TAU);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Area props: trees, crystals, ember rocks, snow caps (drawn as simple billboards).
+    function drawProps(cam, basis, focal, dpr, time) {
+      const s = state;
+      for (const p of s.platforms) {
+        if (!p.prop || p.i === 0) continue;
+        const ox = (p.w / 2 - 0.7) * (p.i % 2 === 0 ? 1 : -1);
+        const oz = -(p.d / 2 - 0.7);
+        const pr = project({ x: p.cx + ox, y: p.top, z: p.cz + oz }, cam, basis, {});
+        if (!pr) continue;
+        const su = (focal * 1) / pr.zl * dpr;
+        const name = p.zoneName;
+        if (name === "Forest") {
+          ctx.strokeStyle = "#5d3a22";
+          ctx.lineWidth = Math.max(1.5, 0.1 * su);
+          ctx.lineCap = "round";
+          ctx.beginPath(); ctx.moveTo(pr.x, pr.y); ctx.lineTo(pr.x, pr.y - su * 0.5); ctx.stroke();
+          ctx.fillStyle = "#2f7d3a";
+          ctx.beginPath(); ctx.moveTo(pr.x, pr.y - su * 1.7); ctx.lineTo(pr.x - su * 0.65, pr.y - su * 0.4); ctx.lineTo(pr.x + su * 0.65, pr.y - su * 0.4); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#3f9c4a";
+          ctx.beginPath(); ctx.arc(pr.x, pr.y - su * 1.35, su * 0.34, 0, TAU); ctx.fill();
+        } else if (name === "Cliff") {
+          const sway = Math.sin(time * 2 + p.i) * 0.05;
+          ctx.fillStyle = "#b483d8";
+          ctx.beginPath(); ctx.moveTo(pr.x, pr.y - su * 1.3); ctx.lineTo(pr.x - su * 0.5 * (1 + sway), pr.y); ctx.lineTo(pr.x + su * 0.5 * (1 + sway), pr.y); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#e2c4f2";
+          ctx.beginPath(); ctx.moveTo(pr.x, pr.y - su * 0.85); ctx.lineTo(pr.x - su * 0.25, pr.y); ctx.lineTo(pr.x + su * 0.25, pr.y); ctx.closePath(); ctx.fill();
+        } else if (name === "Ember") {
+          ctx.fillStyle = "#7a3218";
+          ctx.beginPath(); ctx.arc(pr.x, pr.y - su * 0.55, su * 0.6, 0, TAU); ctx.fill();
+          ctx.fillStyle = "#ff6b35";
+          ctx.globalAlpha = 0.5 + 0.4 * Math.sin(time * 4 + p.i);
+          ctx.beginPath(); ctx.arc(pr.x, pr.y - su * 0.55, su * 0.25, 0, TAU); ctx.fill();
+          ctx.globalAlpha = 1;
+        } else if (name === "Peak") {
+          ctx.fillStyle = "#eef6fb";
+          ctx.beginPath(); ctx.arc(pr.x, pr.y - su * 0.45, su * 0.62, 0, TAU); ctx.fill();
+          ctx.beginPath(); ctx.arc(pr.x + su * 0.4, pr.y - su * 0.32, su * 0.5, 0, TAU); ctx.fill();
+        }
+      }
+    }
+
     function render(time) {
       const s = state;
       const dpr = canvas._dpr || 1;
@@ -767,13 +885,15 @@ export default {
       const shakeX = s.shake > 0 ? (Math.random() - 0.5) * s.shake * 40 * dpr : 0;
       const shakeY = s.shake > 0 ? (Math.random() - 0.5) * s.shake * 40 * dpr : 0;
       // Third-person camera: ride behind and above the ninja, looking at the path ahead.
-      const fhx = Math.sin(s.yaw), fhz = -Math.cos(s.yaw);
-      const lookPitch = s.pitch - CONFIG.lookDown;
-      const basis = cameraBasis(s.yaw, lookPitch);
+      // The view turns a little into diagonal strafes and dips when falling, for a lively feel.
+      const camYaw = s.yaw + s.moveR * CONFIG.cameraLean;
+      const camPitch = (s.pitch - CONFIG.lookDown) - Math.min(0, s.vy) * 0.004;
+      const cFx = Math.sin(camYaw), cFz = -Math.cos(camYaw);
+      const basis = cameraBasis(camYaw, camPitch);
       const cam = {
-        x: s.x - fhx * CONFIG.camDist,
+        x: s.x - cFx * CONFIG.camDist,
         y: s.y + CONFIG.eyeHeight + CONFIG.camUp + Math.sin(s.bob) * 0.03,
-        z: s.z - fhz * CONFIG.camDist,
+        z: s.z - cFz * CONFIG.camDist,
       };
 
       // Sky: deep red up top, warm ember glow near the horizon.
@@ -818,12 +938,17 @@ export default {
       for (const p of s.platforms) {
         const isGoal = p.i === s.nextTarget;
         const h = p.h ?? CONFIG.platH;
+        const col = isGoal ? goalRGB : (p.col ?? platRGB);
         addBoxFaces({ x: p.cx - p.w / 2, y: p.top - h, z: p.cz - p.d / 2, w: p.w, h, d: p.d },
-          isGoal ? goalRGB : platRGB, cam, basis, faces, 1, isGoal ? 1.0 : 0.9);
+          col, cam, basis, faces, 1, isGoal ? 1.0 : 0.9);
       }
 
       faces.sort((a, b) => b.dist - a.dist);
       for (const f of faces) drawFace(f.pts, f.rgb, f.alpha);
+
+      // Zone props and spike hazards on top of the platforms.
+      drawProps(cam, basis, focal, dpr, time);
+      drawSpikes(cam, basis, focal, dpr);
 
       // The glowing goal marker above the next platform.
       const g = s.platforms[s.nextTarget];
@@ -1292,7 +1417,6 @@ export default {
     function startGame() {
       ensureAudio();
       resize();
-      buildHill();
       state.mode = "playing";
       $("pm-title").hidden = true;
       state.jumpBuffer = 0.3; // one small hop to celebrate
@@ -1372,7 +1496,7 @@ export default {
     function closeShop() {
       $("pm-shop").hidden = true;
       $("pm-shop-msg").textContent = "";
-      if (shopFrom === "title") { state.mode = "title"; $("pm-title-shop").focus(); }
+      if (shopFrom === "title") { state.mode = "title"; $("pm-start").focus(); }
       else { state.mode = "playing"; if (gateWaiting) widget?.unlock(); }
     }
     function buildShop() {
@@ -1456,7 +1580,6 @@ export default {
       }
     }
     $("pm-shop-btn").addEventListener("click", () => { if (state.mode === "playing") openShop("playing"); });
-    $("pm-title-shop").addEventListener("click", () => openShop("title"));
     $("pm-shop-close").addEventListener("click", closeShop);
 
     // ----- The engine's own events: skill level-ups and round end -----
@@ -1484,6 +1607,7 @@ export default {
     $("pm-wins").textContent = state.wins;
     updateTokenHud();
     buildShop();
+    buildHill(); // build the world now so it shows behind the Begin card
     resize();
 
     // A small debug handle for automated tests (no private data in here).
